@@ -55,7 +55,9 @@ thinking mode shows in its chat template (`chat_template.jinja` in a checkpoint)
   assistant content as `<think>\n...\n</think>\n\n` followed by the answer; it is kept and trained. Serve the
   checkpoint the same way (see checkpoints.md).
 - **Long samples:** a sample longer than the job's `max_seq_len` keeps its **last** `max_seq_len` tokens (the start
-  of the conversation is cut). The job's notices say how many were cut.
+  of the conversation is cut). `params={"truncation_side": "right"}` keeps its first tokens instead; then a reply that
+  lies past the limit is not trained (a long question with its answer at the end trains no token). The job's notices
+  say how many were cut. Samples with images or videos are never cut.
 - Several samples are packed into one row for speed; attention stays within each sample.
 
 ## Build and check locally

@@ -50,6 +50,7 @@ class ModelMethod(_Model):
     price_per_gpu_hour: int | None = None  # the interactive method (Serverless RL): US cents per GPU-hour
     defaults: dict[str, float] | None = None  # optimizer and step settings a job trains with unless it sets them
     max_tokens_per_gpu: int | None = None  # the largest params.tokens_per_gpu; None: the model's tuned step only
+    truncation_sides: list[str] | None = None  # full and lora: the params.truncation_side values this model takes
 
 
 class ModelLayout(_Model):
@@ -398,6 +399,8 @@ class TrainingParams(TypedDict, total=False):
     weight_decay: float
     lr_scheduler_type: Literal["cosine", "linear", "constant"]
     max_seq_len: Literal[32768, 65536, 131072, 262144, 1048576]
+    # the end a sample longer than max_seq_len loses: "left" (default) keeps its last tokens, "right" its first
+    truncation_side: Literal["left", "right"]
     seed: int
     val_dataset_id: str
     eval_steps: int

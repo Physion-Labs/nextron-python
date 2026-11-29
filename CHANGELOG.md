@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0rc44
+
+- `params["truncation_side"]`: `"right"` keeps a long sample's first `max_seq_len` tokens instead of its last
+  (`full` and `lora`; `models` lists the values each method takes in `truncation_sides`).
+
 ## 0.1.0rc43
 
 - `jobs.resume(job_id)` and `nextron-cloud jobs resume`: a new job that goes on from the last step a failed job saved
