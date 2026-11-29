@@ -102,6 +102,17 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | `inference.connect(id)` | `LiveRun` with `sample` and `add_images` (`train` raises `NexTronError`) |
 | `inference.openai_base_url(id)` | the base URL for an OpenAI client; `api_key` is your NexCloud key |
 
+## Support
+
+| Call | Returns |
+|---|---|
+| `support.create(subject, body, run_id=None)` | `SupportTicket` (`status` `open`) with its first message; at most 10 a day per organisation (429) |
+| `support.list()`, `support.get(id)` | requests, latest activity first; `get` includes `messages` (`sender` `customer` or `nexcloud`, `author`, `body`, `at`) |
+| `support.reply(id, body)`, `support.close(id)` | write in the thread (a closed request opens again); close it |
+
+Replies come in the thread and by email to the person who made the API key. CLI: `nextron-cloud support open
+--subject ... --body ... [--run <id>]`, `support list`, `support get <id>`, `support reply <id> --body ...`, `support close <id>`.
+
 ## CLI
 
 `nextron-cloud` prints JSON and exits 0 on success, 1 on an error (`{"error", "status", "message"}`; `{"error"}` for

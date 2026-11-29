@@ -68,11 +68,13 @@ class NexTron:
         from .jobs import Jobs
         from .inference import Inference
         from .rl import RL
+        from .support import Support
         self.datasets = Datasets(self)
         self.checkpoints = Checkpoints(self)
         self.jobs = Jobs(self)
         self.rl = RL(self)
         self.inference = Inference(self)
+        self.support = Support(self)
 
     def me(self) -> Account:
         """The account the key belongs to, with its balance and the price list."""

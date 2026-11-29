@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0rc45
+
+- `support.create / list / get / reply / close` and `nextron-cloud support`: ask NexCloud for help from code, optionally
+  about a run; replies come in the request's thread and by email.
+
 ## 0.1.0rc44
 
 - `params["truncation_side"]`: `"right"` keeps a long sample's first `max_seq_len` tokens instead of its last

@@ -5,7 +5,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, TypedDict
 
-from pydantic import BaseModel, ConfigDict, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 JobState = Literal["queued", "submitting", "pending", "running", "succeeded", "failed", "cancelled"]
 DatasetState = Literal["uploading", "importing", "checking", "ready", "invalid", "deleted"]
@@ -423,3 +423,22 @@ class Wandb(TypedDict, total=False):
     entity: str
     project: str
     run_name: str
+
+
+class SupportMessage(_Model):
+    sender: str = Field(alias="from")  # "customer" or "nexcloud"
+    author: str  # the customer's email, or "NexCloud"
+    body: str
+    at: float
+
+
+class SupportTicket(_Model):
+    """A request for help and its thread (`messages`: empty in `support.list()`)."""
+    id: str
+    subject: str
+    status: str  # "open" (NexCloud's turn), "answered" (yours), "closed"
+    run_id: str | None = None
+    opened_by: str
+    created_at: float
+    updated_at: float
+    messages: list[SupportMessage] = []

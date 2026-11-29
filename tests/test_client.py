@@ -701,3 +701,21 @@ def test_max_seq_len_takes_the_longest_context_a_model_trains():
 
     from nextron_cloud.types import TrainingParams
     assert 1048576 in get_args(get_type_hints(TrainingParams)["max_seq_len"])
+
+
+def test_a_support_request_about_a_run_is_opened_and_its_reply_read(make_client):
+    sent = []
+    ticket = {"id": "tkt_1", "subject": "Job failed", "status": "open", "run_id": "job_1", "opened_by": "a@b.ai", "created_at": 1, "updated_at": 1,
+              "messages": [{"from": "customer", "author": "a@b.ai", "body": "Why?", "at": 1}]}
+
+    def handler(request):
+        sent.append((request.method, request.url.path, json.loads(request.content or b"null")))
+        if request.method == "POST":
+            return httpx.Response(201, json=ticket)
+        return httpx.Response(200, json=ticket | {"status": "answered", "messages": ticket["messages"] + [{"from": "nexcloud", "author": "NexCloud", "body": "OOM", "at": 2}]})
+
+    client = make_client(handler)
+    client.support.create(subject="Job failed", body="Why?", run_id="job_1")
+    answered = client.support.get("tkt_1")
+    assert sent[0] == ("POST", "/v1/support", {"subject": "Job failed", "body": "Why?", "run_id": "job_1"})
+    assert (answered.status, answered.messages[-1].sender, answered.messages[-1].body) == ("answered", "nexcloud", "OOM")

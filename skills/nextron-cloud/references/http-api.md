@@ -157,6 +157,17 @@ refused with the reason.
 | `/v1/inference/{id}/v1/chat/completions`, `.../v1/completions`, `.../v1/models` | OpenAI's API: the base URL is `/v1/inference/{id}/v1`, the key your NexCloud key |
 | `/v1/inference/{id}/nextron/v1/...` | `sample` and `batches/{id}` for a whole batch of prompts |
 
+## Support requests
+
+| call | does |
+|---|---|
+| `POST /v1/support` `{"subject", "body", "run_id"?}` | opens a request (`run_id`: a job, RL or inference run); at most 10 a day per organisation |
+| `GET /v1/support`, `GET /v1/support/{id}` | your organisation's requests; one with its `messages` |
+| `POST /v1/support/{id}/messages` `{"body"}`, `POST /v1/support/{id}/close` | write in the thread (a closed request opens again); close it |
+
+`status` is `open` (NexCloud's turn), `answered` (yours) or `closed`. NexCloud's replies also go by email to whoever
+opened the request (for an API key, the person who made it).
+
 ## API keys
 
 | call | does |
