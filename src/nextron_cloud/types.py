@@ -49,6 +49,7 @@ class ModelMethod(_Model):
     price_per_mtok: int | None = None  # US cents per million tokens trained; None: not charged
     price_per_gpu_hour: int | None = None  # the interactive method (Serverless RL): US cents per GPU-hour
     defaults: dict[str, float] | None = None  # optimizer and step settings a job trains with unless it sets them
+    lora_save: str | None = None  # LoRA: "adapter" or "merged", what a job saves unless it sets lora_save
     max_tokens_per_gpu: int | None = None  # the largest params.tokens_per_gpu; None: the model's tuned step only
     truncation_sides: list[str] | None = None  # full and lora: the params.truncation_side values this model takes
 

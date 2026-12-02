@@ -10,7 +10,8 @@
 - `batch_size` / `validation_set`: whether `params.batch_size` / `params.val_dataset_id` are accepted. Large
   expert-parallel models set their own batch and take no validation set.
 - `methods[m].defaults`: the optimizer and step settings a job trains with unless it sets them (`max_grad_norm`, 0 = no
-  clipping; `adam_beta1`, `adam_beta2`, `adam_epsilon`; for LoRA `lora_rank`, `lora_alpha`, `lora_dropout`), and
+  clipping; `adam_beta1`, `adam_beta2`, `adam_epsilon`; for LoRA `lora_rank`, `lora_alpha`, `lora_dropout`), for LoRA
+  `lora_save` (what a job saves unless it sets it), and
   `methods[m].max_tokens_per_gpu`: the largest `tokens_per_gpu` (null where the model trains with its tuned step).
 - `name`, `maker`, `params`, `active_params`, `architecture`.
 
@@ -21,10 +22,12 @@ Longer-context versions are separate ids (for example `...-256k`) with their own
 
 - **full**: every weight trained; FP32 master weights, gradients and AdamW states, BF16 compute.
 - **lora**: rank 32, alpha 64, on every linear layer of the language model (routed MoE experts excluded); base
-  weights frozen. The adapters are **merged** into the checkpoint, so it is a full model like a full fine-tune
-  (`kimi-k3.1-pro`: the adapters alone, [checkpoints.md](checkpoints.md)).
-  Most models have it; the Olmo-3 models and the long-context ids (`...-256k`, `...-1m`) do not
-  (a model's `methods` say so). The larger models train LoRA on fewer GPUs than a full fine-tune: with `layout="auto"` the job takes the
+  weights frozen. The checkpoint is the **adapters alone** (peft's layout) on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`, `qwen3.8-next-180b` and `qwen3.8-next-180b-256k`,
+  and on `kimi-k3.1-pro`; `lora_save: "merged"` saves the full model instead. On the other models it is the merged
+  model (`lora_save: "adapter"` for the adapters). Inference runs and `from_job` take either: an adapters-only job is
+  merged into its base on the cluster first. [checkpoints.md](checkpoints.md).
+  Most models have it; the Olmo-3 models and the long-context ids (`...-256k`, `...-1m`) other than
+  `qwen3.8-next-180b-256k` do not (a model's `methods` say so). The larger models train LoRA on fewer GPUs than a full fine-tune: with `layout="auto"` the job takes the
   smallest setup that trains it.
 
 ### Start from a job's model
@@ -84,11 +87,12 @@ All optional; the server fills the rest from a tested recipe for the model.
 | `val_dataset_id` | | a ready dataset of at most 5,000 samples; its loss is reported as `val_loss` |
 | `eval_steps` | ~10 evaluations a run | steps between validation passes (at least 1: a 3-step run validates every step) |
 | `seed` | 42 | |
-| `max_grad_norm` | the model's (`defaults`) | 0 (no clipping) to 1e6. Most models train without clipping by default; 1.0 costs about 1% of the speed |
+| `max_grad_norm` | the model's (`defaults`) | 0 (no clipping) to 1e6. `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-35b-a3b-base`, `qwen3.8-27b`, `gemma-4-26b-a4b` and the Olmo-3 models clip at 1.0 by default; the others do not. Clipping costs about 2% of the speed |
 | `adam_beta1`, `adam_beta2`, `adam_epsilon` | the model's (0.9, 0.999, 1e-8 unless it sets them) | betas 0 to < 1, epsilon up to 1e-3 |
 | `tokens_per_gpu` | the model's `max_tokens_per_gpu` | each GPU's packed row a micro-step: 8,192 up to `max_tokens_per_gpu`, and at least the dataset's longest sample. Not with `batch_size` |
 | `gradient_accumulation_steps` | 1 | 1-64 micro-steps an optimizer step. Not with `batch_size` |
 | `lora_rank`, `lora_alpha`, `lora_dropout` | 32, 64, the model's | LoRA only: rank 1-128, alpha 1-512, dropout 0-0.5 |
+| `lora_save` | the model's (`methods["lora"].lora_save`) | LoRA only: `adapter` (peft adapters alone) or `merged` (the full model); see Methods |
 | `freeze_aligner` | true | `false` also trains the projector between the vision tower and the language model (in full, also beside LoRA adapters; the vision tower stays frozen). On the models that train on images, `full` and `lora` |
 | `engine_debug_log` | false | also log the engine's setup details (kernels, memory layout, packing); for debugging |
 

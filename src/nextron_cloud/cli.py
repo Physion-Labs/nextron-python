@@ -327,7 +327,7 @@ def _parser() -> argparse.ArgumentParser:
         cmd.add_argument("--yes", action="store_true", help="start the job; without it only the estimate is printed")
         cmd.add_argument("--name", help="your label for the job")
         cmd.add_argument("--tag", action="append", help="a tag to group jobs by; repeat")
-        cmd.add_argument("--idempotency-key", help="the same key never starts a second job")
+        cmd.add_argument("--idempotency-key", help="the same key starts no second job (unless the first failed)")
         cmd.add_argument("--wandb-project", help="log to this W&B project; the key comes from WANDB_API_KEY")
         cmd.add_argument("--wandb-run-name")
         cmd.set_defaults(run=_create)

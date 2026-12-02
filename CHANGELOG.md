@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0rc46
+
+- Guide: LoRA checkpoints are the adapters alone by default on most LoRA models (`lora_save`, training.md and
+  checkpoints.md); inference and `from_job` take them. Gradient clipping at 1.0 is the default on more models. A failed
+  job's idempotency key starts a new job. `ModelInfo` methods carry `lora_save`.
+
 ## 0.1.0rc45
 
 - `support.create / list / get / reply / close` and `nextron-cloud support`: ask NexCloud for help from code, optionally

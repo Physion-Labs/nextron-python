@@ -23,12 +23,14 @@ client.jobs.download_checkpoint(job_id, f"checkpoints/{job_id}")
 ## What it is
 
 A Hugging Face model directory in bf16: `config.json`, `generation_config.json`, `model-*.safetensors` with
-`model.safetensors.index.json`, the tokenizer files and `chat_template.jinja`. LoRA jobs are merged: the directory is
-a full model. It loads wherever the base model loads, with the same versions.
+`model.safetensors.index.json`, the tokenizer files and `chat_template.jinja`. It loads wherever the base model loads,
+with the same versions.
 
-A LoRA job of `kimi-k3.1-pro` is the exception: its checkpoint is the adapters alone, in peft's layout
-(`adapter_model.safetensors`, about 1 GB in bf16 at rank 32, and `adapter_config.json`, beside the tokenizer files),
-because the merged model is 5.6 TB. Load it on the base model with peft, or merge it there yourself.
+A LoRA job's checkpoint is the adapters alone by default on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`, `qwen3.8-next-180b` and `qwen3.8-next-180b-256k` and
+`kimi-k3.1-pro`: peft's layout (`adapter_model.safetensors` and `adapter_config.json`, beside the tokenizer files), a
+small fraction of the full model (`qwen3.5-4b` at rank 32: 150 MB). Load it on the base model with peft, or merge it
+yourself. Set `lora_save: "merged"` to get the full model instead. On the other models a
+LoRA checkpoint is the merged model unless `lora_save: "adapter"`. Inference runs and `from_job` work with either.
 
 ## Serve and evaluate
 

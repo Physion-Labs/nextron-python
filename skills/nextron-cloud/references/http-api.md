@@ -16,7 +16,8 @@ inference.md.
   setting the model does not take; the message names it), 429 a limit (10 open jobs, 50 datasets) or too many requests in a
   minute.
 - Retries: reads, `POST /v1/training/jobs` with an `Idempotency-Key` header, and cancels are safe to retry on
-  connection errors and 429 / 502 / 503 / 504. The same `Idempotency-Key` with the same body returns the same job.
+  connection errors and 429 / 502 / 503 / 504. The same `Idempotency-Key` with the same body returns the same job;
+  once that job has failed, the key starts a new one (held and charged like any job).
 
 ## Account
 
@@ -34,7 +35,7 @@ and `image` / `video` where they are open to your organisation), `tools` (whethe
 
 | method | fields |
 |---|---|
-| `full`, `lora` | `max_seq_len`, `layouts`, `price_per_mtok`, `defaults` (the optimizer and step settings a job trains with unless it sets them: `max_grad_norm` (0 = no clipping), `adam_beta1`, `adam_beta2`, `adam_epsilon`, and for `lora` `lora_rank`, `lora_alpha`, `lora_dropout`), `max_tokens_per_gpu` (the largest `tokens_per_gpu`; null where the model trains with its tuned step) |
+| `full`, `lora` | `max_seq_len`, `layouts`, `price_per_mtok`, `defaults` (the optimizer and step settings a job trains with unless it sets them: `max_grad_norm` (0 = no clipping), `adam_beta1`, `adam_beta2`, `adam_epsilon`, and for `lora` `lora_rank`, `lora_alpha`, `lora_dropout`), for `lora` `lora_save` (`adapter` or `merged`, what a job saves unless it sets it), `max_tokens_per_gpu` (the largest `tokens_per_gpu`; null where the model trains with its tuned step) |
 | `dpo` | as above, plus `learning_rate` (the model's default) |
 | `grpo` | `max_seq_len` (prompt + completion), `max_prompt_len`, `max_completion_length`, `rewards` |
 | `interactive` (Serverless RL), `inference` | `max_seq_len` (a prompt and its reply), `layouts`, `price_per_gpu_hour` |
@@ -96,6 +97,7 @@ All optional. "Model's" means the model's template: `GET /v1/models` shows it un
 | `lora_rank` | 32 | 1-128 | lora |
 | `lora_alpha` | 64 | 1-512 | lora |
 | `lora_dropout` | model's | 0-0.5 | lora |
+| `lora_save` | model's | `adapter` (peft adapters alone) or `merged` (the full model) | lora |
 | `freeze_aligner` | true | false also trains the projector between the vision tower and the language model, in full; on the models whose `input` lists `image` | full, lora |
 | `from_job` | | a finished training job or RL run of the same model, or an uploaded checkpoint (`ckpt_...`): start from its model (training.md) | all |
 | `resume_from` | | a failed job of yours with a `resumable_step`: go on from that step; every other field of the request must equal that job's (training.md) | full, lora |
