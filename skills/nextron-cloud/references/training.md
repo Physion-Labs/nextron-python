@@ -22,12 +22,11 @@ Longer-context versions are separate ids (for example `...-256k`) with their own
 
 - **full**: every weight trained; FP32 master weights, gradients and AdamW states, BF16 compute.
 - **lora**: rank 32, alpha 64, on every linear layer of the language model (routed MoE experts excluded); base
-  weights frozen. The checkpoint is the **adapters alone** (peft's layout) on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`, `qwen3.8-next-180b` and `qwen3.8-next-180b-256k`,
-  and on `kimi-k3.1-pro`; `lora_save: "merged"` saves the full model instead. On the other models it is the merged
+  weights frozen. The checkpoint is the **adapters alone** (peft's layout) on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`
+  and `kimi-k3.1-pro`; `lora_save: "merged"` saves the full model instead. On the other models it is the merged
   model (`lora_save: "adapter"` for the adapters). Inference runs and `from_job` take either: an adapters-only job is
   merged into its base on the cluster first. [checkpoints.md](checkpoints.md).
-  Most models have it; the Olmo-3 models and the long-context ids (`...-256k`, `...-1m`) other than
-  `qwen3.8-next-180b-256k` do not (a model's `methods` say so). The larger models train LoRA on fewer GPUs than a full fine-tune: with `layout="auto"` the job takes the
+  Most models have it; the Olmo-3 models and the long-context ids (`...-256k`, `...-1m`) do not (a model's `methods` say so). The larger models train LoRA on fewer GPUs than a full fine-tune: with `layout="auto"` the job takes the
   smallest setup that trains it.
 
 ### Start from a job's model
@@ -154,7 +153,7 @@ A dataset under one step's tokens (see above; for example a few thousand short s
 | model size | start-up | save | upload | checkpoint |
 |---|---|---|---|---|
 | `qwen3.8-27b`, `gemma-4-26b-a4b`, `muse-glimmer-30b` (and their long-context ids) | 2 min | 1-2 min | 6-20 min | 52-60 GB |
-| `nemotron-3-super-120b`, `qwen3.8-next-180b` | 6-8 min | 3-6 min | 22-28 min | 250-360 GB |
+| `nemotron-3-super-120b` | 6-8 min | 3-6 min | 22-28 min | 247-258 GB |
 | the `olmo-3-7b` ids, `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-9b-base` | 1.5-2 min | under 1 min | 2-5 min | 9-19 GB |
 | `qwen3.6-35b-a3b`, `qwen3.5-35b-a3b-base` | 4 min | 1 min | about 45 min | 72 GB |
 | `mimo-311b`, `glm-5.3-flash`, `minimax-m3.1-flash`, `deepseek-v4.1-flash` | 4-5 min | 9-13 min | 35-60 min | 600 GB+ |

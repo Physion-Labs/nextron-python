@@ -393,7 +393,7 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("run_id")
     cmd.add_argument("--step", type=int, help="the training call; the latest without")
     cmd.set_defaults(run=lambda c, a: c.rl.rollouts(a.run_id, step=a.step))
-    cmd = rl.add_parser("wait", help="until the model is loaded (6-8 minutes; about 20 for qwen3.8-next-180b): progress on stderr, then the run")
+    cmd = rl.add_parser("wait", help="until the model is loaded (6-8 minutes): progress on stderr, then the run")
     cmd.add_argument("run_id")
     cmd.add_argument("--timeout", type=float, help="give up after this many seconds (the run goes on)")
     cmd.set_defaults(run=_rl_wait)

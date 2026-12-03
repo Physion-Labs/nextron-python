@@ -12,7 +12,7 @@ client.jobs.download_checkpoint(job_id, f"checkpoints/{job_id}")
 ```
 
 - Check free disk space against `info.bytes` first: 9 GB for `qwen3.5-4b`, 15-19 GB for the 7-9B models, about
-  55 GB for a ~30B model and 72 GB for the 35B-A3B ones, 250-360 GB for 120-180B, 600 GB and more for the largest.
+  55 GB for a ~30B model and 72 GB for the 35B-A3B ones, about 250 GB for 120B, 600 GB and more for the largest.
 - Every downloaded file's sha256 is checked against the checkpoint's list; a mismatch removes the file and raises.
 - Files already complete are skipped and a partial file is resumed: if the download stops, run it again.
 - `include=["*.json", "*.jinja", "tokenizer*"]` (CLI `--include`, repeatable) downloads only matching files, e.g. the
@@ -26,7 +26,7 @@ A Hugging Face model directory in bf16: `config.json`, `generation_config.json`,
 `model.safetensors.index.json`, the tokenizer files and `chat_template.jinja`. It loads wherever the base model loads,
 with the same versions.
 
-A LoRA job's checkpoint is the adapters alone by default on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`, `qwen3.8-next-180b` and `qwen3.8-next-180b-256k` and
+A LoRA job's checkpoint is the adapters alone by default on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b` and
 `kimi-k3.1-pro`: peft's layout (`adapter_model.safetensors` and `adapter_config.json`, beside the tokenizer files), a
 small fraction of the full model (`qwen3.5-4b` at rank 32: 150 MB). Load it on the base model with peft, or merge it
 yourself. Set `lora_save: "merged"` to get the full model instead. On the other models a

@@ -2,7 +2,7 @@
 
 | model | images | videos |
 |---|---|---|
-| `qwen3.8-27b`, `qwen3.8-next-180b` (Qwen3.8-Flash-Next), `gemma-4-26b-a4b`, and their `...-256k` ids | yes | yes |
+| `qwen3.8-27b`, `gemma-4-26b-a4b`, and their `...-256k` ids | yes | yes |
 | `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-9b-base`, `qwen3.6-35b-a3b`, `qwen3.5-35b-a3b-base` | yes | yes |
 | `muse-glimmer-30b` | yes | not yet |
 

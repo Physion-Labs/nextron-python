@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0rc47
+
+- Guide and CLI help: Qwen3.8-Flash-Next (`qwen3.8-next-180b` and its 256K id) is no longer offered; its mentions are
+  gone from training.md, checkpoints.md, media.md, dpo.md and serverless-rl.md.
+
 ## 0.1.0rc46
 
 - Guide: LoRA checkpoints are the adapters alone by default on most LoRA models (`lora_save`, training.md and
