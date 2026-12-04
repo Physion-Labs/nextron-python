@@ -157,8 +157,8 @@ Samples may hold images and videos on some models: the format, limits, video set
 ## Tool calls
 
 A chat sample may use tools, in OpenAI's chat format. One dataset trains any model that takes tools:
-`nextron-cloud models` lists them with `"tools": true` (Qwen3.8 and Qwen3.5/3.6, DeepSeek-V4.1-Flash, Olmo-3-7B
-except Think). A job on another model refuses a dataset with tool calls.
+`nextron-cloud models` lists them with `"tools": true` (Qwen4-35B-A3B, Qwen3.8 and Qwen3.5/3.6, DeepSeek-V4.1-Flash,
+Olmo-3-7B except Think). A job on another model refuses a dataset with tool calls.
 
 ```json
 {"tools": [{"type": "function", "function": {"name": "get_weather", "description": "Weather for a city.",

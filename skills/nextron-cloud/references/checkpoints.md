@@ -26,6 +26,10 @@ A Hugging Face model directory in bf16: `config.json`, `generation_config.json`,
 `model.safetensors.index.json`, the tokenizer files and `chat_template.jinja`. It loads wherever the base model loads,
 with the same versions.
 
+`qwen4-35b-a3b`'s is in the layout of Qwen's release (its `qwen4_moe` config, tokenizer code and `tiktoken.model`), so
+it loads with the code that loads `Qwen/Qwen4-35B-A3B`. The release's `tokenizer-compat/` directory is not in it: copy
+it from the base model if you need those files.
+
 A LoRA job's checkpoint is the adapters alone by default on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b` and
 `kimi-k3.1-pro`: peft's layout (`adapter_model.safetensors` and `adapter_config.json`, beside the tokenizer files), a
 small fraction of the full model (`qwen3.5-4b` at rank 32: 150 MB). Load it on the base model with peft, or merge it

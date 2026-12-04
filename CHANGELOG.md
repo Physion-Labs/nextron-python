@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0rc52
+
+- Guide: `qwen4-35b-a3b` trains on samples with tool calls, and its checkpoint is in the layout of Qwen's release.
+
 ## 0.1.0rc51
 
 - Guide: `qwen4-35b-a3b` (full, LoRA, DPO, RFT, Serverless RL, inference; images and videos) and its 1M-token id
