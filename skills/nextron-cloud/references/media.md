@@ -6,8 +6,9 @@
 | `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-9b-base`, `qwen3.6-35b-a3b`, `qwen3.5-35b-a3b-base` | yes | yes |
 | `muse-glimmer-30b` | yes | not yet |
 
-They train with SFT (full or LoRA) and RFT, and go in Serverless RL prompts (serverless-rl.md). Not yet: DPO and
-validation sets. Images and videos are opened organisation by organisation, each on its own. `nextron-cloud models`
+They train with SFT (full or LoRA) and RFT, and go in Serverless RL prompts (serverless-rl.md). Not yet: DPO. A job
+whose training set has images takes a validation set with images and videos too; none of its samples may be longer than
+the job trains. Images and videos are opened organisation by organisation, each on its own. `nextron-cloud models`
 lists `image` / `video` in a model's `input` only where they are open to yours:
 
 - images not open: `datasets upload` answers 403;

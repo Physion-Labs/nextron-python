@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0rc50
+
+- Guide: a validation set can have images and videos when the training set has images, and Nemotron-3-Super-120B and
+  the 256K models take a validation set (`validation_set` in `client.models()`).
+
 ## 0.1.0rc49
 
 - `inference.start(model=...)` and `inference start --model`: an inference run of a base model, with no training job

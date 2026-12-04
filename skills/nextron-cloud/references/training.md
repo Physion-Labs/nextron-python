@@ -8,7 +8,7 @@
   per million tokens trained) and `layouts` (GPU setups, in the order `layout="auto"` tries them).
 - `layouts[id]`: `gpus`, `tokens_per_s_per_gpu`, `available` (a job would start now), `queued` (jobs ahead).
 - `batch_size` / `validation_set`: whether `params.batch_size` / `params.val_dataset_id` are accepted. Large
-  expert-parallel models set their own batch and take no validation set.
+  expert-parallel models set their own batch, and some take no validation set yet.
 - `methods[m].defaults`: the optimizer and step settings a job trains with unless it sets them (`max_grad_norm`, 0 = no
   clipping; `adam_beta1`, `adam_beta2`, `adam_epsilon`; for LoRA `lora_rank`, `lora_alpha`, `lora_dropout`), for LoRA
   `lora_save` (what a job saves unless it sets it), and

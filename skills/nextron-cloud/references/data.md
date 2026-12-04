@@ -139,7 +139,8 @@ After its check, `dataset` has:
 - `converted_from`: the format it was converted from, if any. `datasets.download_url(id)` gives the file exactly as
   training reads it.
 
-Any ready dataset of at most 5,000 samples can be a job's `val_dataset_id`; upload it like the training set. The
+Any ready dataset of at most 5,000 samples can be a job's `val_dataset_id`; upload it like the training set. One
+with images or videos goes with a training set that has images (media.md). The
 `validation` flag only marks the validation sets among the sample datasets and is false on your own uploads, which is
 fine.
 
