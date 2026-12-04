@@ -179,7 +179,8 @@ class RLRun(_Model):
 
 
 class InferenceRun(RLRun):
-    """A training job's model served for inference: `params` holds `job_id`, `max_hours`, `idle_timeout`."""
+    """A training job's model, or a base model, served for inference: `params` holds `max_hours`, `idle_timeout` and
+    the job's `job_id` (none for a base model)."""
 
 
 class Sample(_Model):

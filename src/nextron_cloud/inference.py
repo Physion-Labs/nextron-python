@@ -14,23 +14,26 @@ if TYPE_CHECKING:
 
 class Inference:
     """Inference runs: the model a training job saved, served on the GPUs of the cluster that trained it, so you can try
-    it right after training and download it only when it is good. A job's model stays there 7 days. Call a run with
-    `connect` (NexCloud's batch `sample`) or any OpenAI client (`openai_base_url`). Billed by time from ready to stopped."""
+    it right after training and download it only when it is good. A job's model stays there 7 days. A run can also serve
+    a base model, to measure it before training. Call a run with `connect` (NexCloud's batch `sample`) or any OpenAI
+    client (`openai_base_url`). Billed by time from ready to stopped."""
 
     def __init__(self, client: NexTron):
         self._client = client
 
-    def estimate(self, *, job_id: str, max_hours: float) -> RLEstimate:
-        """The price per GPU-hour, the run's GPUs, and what `max_hours` would hold; free."""
+    def estimate(self, *, job_id: str | None = None, model: str | None = None, max_hours: float) -> RLEstimate:
+        """The price per GPU-hour, the run's GPUs, and what `max_hours` would hold; free. `job_id` or `model` as in `start`."""
+        body = {"job_id": job_id, "model": model, "max_hours": max_hours}
         return RLEstimate.model_validate(self._client._post(
-            "/v1/inference/estimate", {"job_id": job_id, "max_hours": max_hours}, retry=True))
+            "/v1/inference/estimate", {k: v for k, v in body.items() if v is not None}, retry=True))
 
-    def start(self, *, job_id: str, max_hours: float, idle_timeout: int | None = None, name: str | None = None,
-              tags: builtins.list[str] | None = None, images: bool = False) -> InferenceRun:
-        """Serve the model of `job_id` (a training job that succeeded). The run stops itself after `max_hours`, or after
-        `idle_timeout` seconds without a request (1800)."""
-        settings = {"images": images or None, "idle_timeout": idle_timeout, "name": name, "tags": tags}
-        body = {"job_id": job_id, "max_hours": max_hours} | {k: v for k, v in settings.items() if v is not None}
+    def start(self, *, job_id: str | None = None, model: str | None = None, max_hours: float, idle_timeout: int | None = None,
+              name: str | None = None, tags: builtins.list[str] | None = None, images: bool = False) -> InferenceRun:
+        """Serve the model of `job_id` (a training job that succeeded), or the base model `model` (one whose `methods`
+        list `inference`); give one of the two. The run stops itself after `max_hours`, or after `idle_timeout` seconds
+        without a request (1800)."""
+        settings = {"job_id": job_id, "model": model, "images": images or None, "idle_timeout": idle_timeout, "name": name, "tags": tags}
+        body = {"max_hours": max_hours} | {k: v for k, v in settings.items() if v is not None}
         return InferenceRun.model_validate(self._client._post("/v1/inference", body))
 
     def list(self) -> list[InferenceRun]:

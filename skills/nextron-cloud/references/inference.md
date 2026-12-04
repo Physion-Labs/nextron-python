@@ -6,9 +6,13 @@ after training. Billed by time, like an RL run: from ready to stopped, per GPU-h
 `--yes` prints the price); loading the model and stopping are not billed. A run stops itself after `--max-hours`, or
 after `--idle-timeout` seconds without a request (default 1800).
 
+A run can also serve a base model with no training job, to measure it on your evaluation set before training: start
+it with `--model` (a model whose `methods` list `inference`) instead of `--job`.
+
 ```bash
 nextron-cloud inference start --job job_... --max-hours 1          # the price only (exit code 3)
 nextron-cloud inference start --job job_... --max-hours 1 --yes    # prints the run: inf_...
+nextron-cloud inference start --model qwen3.8-27b --max-hours 1 --yes   # or a base model
 nextron-cloud inference wait inf_...                               # until the model is loaded, about 8 minutes
 nextron-cloud inference url inf_...                                # the base URL for an OpenAI client
 nextron-cloud inference stop inf_... --wait                        # always, when you are done

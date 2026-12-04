@@ -96,8 +96,8 @@ connections. Reads, job creation and cancel are retried on connection errors and
 
 | Call | Returns |
 |---|---|
-| `inference.estimate(job_id, max_hours)` | `RLEstimate`: `price_per_gpu_hour`, `gpus`, `price_per_hour`, `credits` (held for `max_hours`), `balance`, `enough`; US cents |
-| `inference.start(job_id, max_hours, idle_timeout=None, name=None, tags=None, images=False)` | `InferenceRun` in `queued`; `images=True` lets prompts hold images and videos (inference.md) (the fields of `RLRun`; `params.job_id`); 422 for a job that did not succeed or a model without inference, 410 for a job that finished more than 7 days ago |
+| `inference.estimate(job_id=None, model=None, max_hours)` | `RLEstimate`: `price_per_gpu_hour`, `gpus`, `price_per_hour`, `credits` (held for `max_hours`), `balance`, `enough`; US cents |
+| `inference.start(job_id=None, model=None, max_hours, idle_timeout=None, name=None, tags=None, images=False)` | `InferenceRun` in `queued`, serving the model of `job_id` or the base model `model` (one of the two); `images=True` lets prompts hold images and videos (inference.md) (the fields of `RLRun`; `params.job_id` for a job's model); 422 for a job that did not succeed or a model without inference, 410 for a job that finished more than 7 days ago |
 | `inference.get(id)`, `inference.list()`, `inference.wait(id, timeout=None, poll_interval=15, on_poll=None)`, `inference.stop(id, wait=False)` | as for RL runs |
 | `inference.connect(id)` | `LiveRun` with `sample` and `add_images` (`train` raises `NexTronError`) |
 | `inference.openai_base_url(id)` | the base URL for an OpenAI client; `api_key` is your NexCloud key |
@@ -138,7 +138,7 @@ nextron-cloud rl start --model M --max-hours H [--max-context T] [--max-grad-nor
                        [--name N] [--tag T ...] [--yes]
 nextron-cloud rl list | get ID | wait ID [--timeout S] | env ID | stop ID [--wait]   # env: shell lines for eval, without the key
 nextron-cloud rl metrics ID | rollouts ID [--step N]
-nextron-cloud inference start --job JOB_ID --max-hours H [--idle-timeout S] [--images] [--name N] [--tag T ...] [--yes]
+nextron-cloud inference start (--job JOB_ID | --model MODEL) --max-hours H [--idle-timeout S] [--images] [--name N] [--tag T ...] [--yes]
 nextron-cloud inference list | get ID | wait ID [--timeout S] | url ID | stop ID [--wait]   # url: an OpenAI client's base URL
 nextron-cloud sweep --name N --model M --dataset ID [--layout L] [--param KEY=VALUE ...] --grid KEY=V1,V2 [...] [--yes]
 nextron-cloud report [JOB_ID ...] [--tag T] [--table]

@@ -32,7 +32,7 @@ e.g. `nextron-cloud guide data`; this page is `nextron-cloud guide`):
 | reinforcement fine-tuning (RFT, a GRPO job): prompts with answers, built-in rewards | [references/rl.md](references/rl.md) |
 | preference training (a DPO job): prompts with a chosen and a rejected reply | [references/dpo.md](references/dpo.md) |
 | Serverless RL: your own RL loop (this SDK's `sample` / `train`, or the tinker SDK) on NexCloud's GPUs, billed by time | [references/serverless-rl.md](references/serverless-rl.md) |
-| try a trained model right after training, without downloading it: an inference run, called with this SDK or an OpenAI client | [references/inference.md](references/inference.md) |
+| try a trained model right after training, without downloading it, or a base model before training: an inference run, called with this SDK or an OpenAI client | [references/inference.md](references/inference.md) |
 | every SDK call and CLI command | [references/api.md](references/api.md) |
 | the HTTP API itself: every endpoint, field and setting | [references/http-api.md](references/http-api.md) |
 

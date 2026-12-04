@@ -10,7 +10,8 @@ inference.md.
 - Authentication: `Authorization: Bearer nk_live_...` (an API key from the console's **API keys** page; a key belongs to
   one organisation).
 - Requests and responses are JSON. Money is in **US cents**, times are **Unix seconds**, sizes are **bytes**.
-- Errors: a 4xx or 5xx status with a JSON body `{"error": code, "detail": what to change}`. 401 a missing or wrong key,
+- Errors: a 4xx or 5xx status with a JSON body whose `detail` says what to change; most also have a short `error`
+  code (`{"error": "invalid_api_key", "detail": ...}`). 401 a missing or wrong key,
   402 not enough balance, 403 not open to your organisation, 404 not found (or not yours), 409 the resource is busy (a
   dataset in use, a checkpoint still uploading), 410 gone (expired), 422 a request the server refuses (bad value, a
   setting the model does not take; the message names it), 429 a limit (10 open jobs, 50 datasets) or too many requests in a
@@ -26,8 +27,8 @@ inference.md.
 | `GET /v1/me` | `org` (`id`, `name`, `role`, `credits`: balance), `orgs` (every organisation of a signed-in user), `billing` (`prices`: `{model: {method: cents per million tokens}}`, `checkout`, `min_cents`, `max_cents`) |
 | `GET /v1/models` | every model a job can train, live (below) |
 | `GET /v1/layouts` | every GPU setup: `id`, `name`, `nodes`, `gpus`, `models`, `tokens_per_s` (per GPU, per model), `available`, `queued`, `coming_soon` |
-| `GET /v1/billing/usage` | this month's charges by day: `month_start`, `days` (`[{day, credits}]`), `held` (credits held for running jobs) |
-| `GET /v1/billing/ledger` | every balance change (top-ups, grants, charges) |
+| `GET /v1/billing/usage` | this month's charges by day: `month_start`, `days` (`[{day, credits}]`), `held` (credits held for running jobs). A signed-in console session only: 403 with an API key |
+| `GET /v1/billing/ledger` | every balance change (top-ups, grants, charges). Console session only, as above |
 
 `GET /v1/models` returns, per model: `id`, `name`, `maker`, `params`, `active_params`, `architecture`, `input` (`text`,
 and `image` / `video` where they are open to your organisation), `tools` (whether it trains on tool calls), `batch_size` (whether `params.batch_size` is taken),
@@ -50,7 +51,7 @@ and `image` / `video` where they are open to your organisation), `tools` (whethe
 | `DELETE /v1/datasets/{id}` | 409 while an unfinished job uses it |
 | `GET /v1/datasets/{id}/download` | a one-hour link to the file as training reads it |
 | `GET /v1/datasets/{id}/plan?model=&layout=&max_seq_len=&batch_size=&tokens_per_gpu=&gradient_accumulation_steps=&train_type=` | the batch a job would train with: `layout`, `gpus`, `batch` (samples a step), `pack_len`, `tokens_per_gpu`, `micro_steps`, `steps_per_epoch`, `min_batch`, `efficient`, `fits`; 409 for an `estimated` dataset before the model's first job |
-| `POST /v1/datasets/huggingface/splits` `{"url", "hf_token"?}` | `[{"config", "split", "rows", "bytes"}]` |
+| `POST /v1/datasets/huggingface/splits` `{"url", "hf_token"?}` | `{"repo", "splits": [{"config", "split", "rows", "bytes"}]}` |
 | `POST /v1/datasets/huggingface` `{"url", "config", "split", "name"?, "hf_token"?}` | imports one split (`importing`, then `checking`) |
 
 The file format is in data.md, images and videos in media.md. Limits: 50 datasets, 10 GB a file, 20 GB a bundle.
@@ -60,7 +61,9 @@ The file format is in data.md, images and videos in media.md. Limits: 50 dataset
 `POST /v1/training/estimate` and `POST /v1/training/plan` take the same body as `POST /v1/training/jobs` and start
 nothing: `estimate` returns the price (`tokens`, `price_per_mtok`, `credits` held, `balance`, `enough`, `metered`,
 `params`, `steps`, `truncated_samples`, `warnings`, `video`); `plan` returns the checks only (`params`, `steps`,
-`truncated_samples`, `warnings`). Both refuse (422) what `jobs` would refuse.
+`truncated_samples`, `warnings`). For a request `jobs` would refuse, `plan` answers 422 and `estimate` answers 200
+with `valid: false` and the reason in `error` (a sentence, or a list naming each wrong field); the SDK raises
+`APIError` 422 for both.
 
 `POST /v1/training/jobs` (header `Idempotency-Key` optional):
 
@@ -68,7 +71,7 @@ nothing: `estimate` returns the price (`tokens`, `price_per_mtok`, `credits` hel
 |---|---|
 | `model` | a model id from `GET /v1/models` |
 | `dataset_id` | a `ready` dataset of the method's kind |
-| `layout` | a GPU setup id, or `"auto"`: the smallest free one that trains the model (a larger setup picked by hand costs 5% more per size step) |
+| `layout` | required: a GPU setup id, or `"auto"`: the smallest free one that trains the model (a larger setup picked by hand costs 5% more per size step) |
 | `params` | the training settings, below |
 | `wandb` | optional `{"api_key", "project", "entity"?, "run_name"?}`: also log to your Weights & Biases (the key is stored encrypted, never returned) |
 | `name`, `tags` | your label (up to 200 characters) and up to 20 tags of `A-Z a-z 0-9 _ . : = / + -` |
@@ -122,7 +125,7 @@ refused with the reason.
 | `GET /v1/training/jobs` | your organisation's jobs, newest first |
 | `GET /v1/training/jobs/{id}` | `id`, `name`, `tags`, `state` (`queued`, `submitting`, `pending`, `running`, `succeeded`, `failed`, `cancelled`), `model`, `layout`, `dataset_id`, `params`, `metrics`, `checkpoint`, `error`, `done`, `checkpoint_ready`, `timeline`, `notices`, `tokens_trained`, `config` |
 | `GET /v1/training/jobs/{id}/progress` | `phase`, `jobs_ahead`, `training` (step, ETA), `checkpoint` (stage, bytes), `timeline`, `last_activity`, `idle_seconds` |
-| `GET /v1/training/jobs/{id}/events?after=&limit=` | `[{seq, ts, type, data}]`: `job.state`, `training.step`, `training.validation`, `checkpoint.stage`, ...; poll with `after` = the last `seq` |
+| `GET /v1/training/jobs/{id}/events?after=&limit=` | `{events: [{seq, ts, type, data}], next_cursor}`: `job.state`, `training.step`, `training.validation`, `checkpoint.stage`, ...; poll with `after` = the last `seq` |
 | `GET /v1/training/jobs/{id}/metrics` | per step: `step`, `total_steps`, `loss`, `val_loss`, `lr`, `step_time_s`, `tokens_per_s_per_gpu`, `tokens_per_s_total`, `samples`, `real_tokens`, `trained_tokens`, `padding_tokens`, `ts` (grpo adds the reward fields) |
 | `GET /v1/training/jobs/{id}/logs?cursor=&limit=` | `{lines: [{seq, ts, line}], next_cursor}`; pass `next_cursor` back as `cursor` |
 | `GET /v1/training/jobs/{id}/billing` | `billing` (`held`, `settled`, `released`, `not_metered`), `held_credits`, `charged_credits`, `price_per_mtok`, `tokens_charged`, `settled_at` |
@@ -152,8 +155,8 @@ refused with the reason.
 
 | call | does |
 |---|---|
-| `POST /v1/inference/estimate` `{"job_id", "max_hours"}` | the price, as for an RL run |
-| `POST /v1/inference` `{"job_id", "max_hours", "idle_timeout"?, "images"?, "name"?, "tags"?}` | serves a job's model (a job that succeeded in the last 7 days) |
+| `POST /v1/inference/estimate` `{"job_id" or "model", "max_hours"}` | the price, as for an RL run |
+| `POST /v1/inference` `{"job_id" or "model", "max_hours", "idle_timeout"?, "images"?, "name"?, "tags"?}` | serves a job's model (a job that succeeded in the last 7 days), or a base model with inference in its `methods` |
 | `GET /v1/inference`, `GET /v1/inference/{id}`, `POST /v1/inference/{id}/stop` | as for RL runs |
 | `POST /v1/inference/{id}/images` `{"dataset_id"}` | images and videos for a run started with `images` |
 | `/v1/inference/{id}/v1/chat/completions`, `.../v1/completions`, `.../v1/models` | OpenAI's API: the base URL is `/v1/inference/{id}/v1`, the key your NexCloud key |
@@ -171,6 +174,8 @@ refused with the reason.
 opened the request (for an API key, the person who made it).
 
 ## API keys
+
+For a signed-in console session only: an API key gets 403 (`api_key_not_allowed`).
 
 | call | does |
 |---|---|

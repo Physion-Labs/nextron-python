@@ -472,8 +472,12 @@ def test_an_rl_runs_rollouts_show_a_training_calls_best_and_worst_group(make_cli
 def test_an_inference_run_serves_a_jobs_model_and_samples_through_its_own_path(make_client, monkeypatch, capsys):
     seen = []
 
+    bodies = []
+
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((request.method, request.url.path))
+        if request.url.path in ("/v1/inference", "/v1/inference/estimate"):
+            bodies.append(json.loads(request.content))
         run = {"id": "inf_1", "state": "ready", "model": "qwen3.8-27b", "params": {"job_id": "job_1", "max_hours": 1},
                "created": 1.0, "updated": 1.0}
         if request.url.path == "/v1/inference/estimate":
@@ -495,6 +499,10 @@ def test_an_inference_run_serves_a_jobs_model_and_samples_through_its_own_path(m
     assert stopped.value.code == 3 and json.loads(capsys.readouterr().out)["price"] == "$3.50 per H100-hour (8 GPUs)"
     run = client.inference.start(job_id="job_1", max_hours=1)
     assert (run.id, run.params["job_id"]) == ("inf_1", "job_1") and ("POST", "/v1/inference") in seen
+    with pytest.raises(SystemExit):
+        main(["inference", "start", "--model", "qwen3.8-27b", "--max-hours", "1"])
+    client.inference.start(model="qwen3.8-27b", max_hours=1)
+    assert bodies[-2:] == [{"model": "qwen3.8-27b", "max_hours": 1}] * 2   # a base model: the estimate, then the run
     with client.inference.connect("inf_1") as live:
         assert live.sample(["hi"])[0][0].text == "hello"
         with pytest.raises(NexTronError, match="inf_1 is an inference run"):

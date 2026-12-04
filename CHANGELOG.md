@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0rc49
+
+- `inference.start(model=...)` and `inference start --model`: an inference run of a base model, with no training job
+  (to measure it before training). `inference.estimate` takes `model` too.
+
+## 0.1.0rc48
+
+- Guide: http-api.md says what the API returns in six places it had wrong or left out: `layout` is required, `estimate`
+  answers a refused request with `valid: false`, the shapes of `events` and of Hugging Face `splits`, an error's body,
+  and that keys and billing answer the console only.
+
 ## 0.1.0rc47
 
 - Guide and CLI help: Qwen3.8-Flash-Next (`qwen3.8-next-180b` and its 256K id) is no longer offered; its mentions are

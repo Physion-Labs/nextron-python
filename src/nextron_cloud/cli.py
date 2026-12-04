@@ -193,15 +193,16 @@ def _rl_env(client: NexTron, args: argparse.Namespace) -> None:
 
 def _inference_start(client: NexTron, args: argparse.Namespace) -> Any:
     if not args.yes:
-        estimate = client.inference.estimate(job_id=args.job, max_hours=args.max_hours)
-        if estimate.price_per_gpu_hour is None:   # no price: the job's model has no inference runs
-            raise SystemExit(f"the model of {args.job} has no inference; `nextron-cloud models` lists each model's methods")
+        estimate = client.inference.estimate(job_id=args.job, model=args.model, max_hours=args.max_hours)
+        if estimate.price_per_gpu_hour is None:   # no price: the model has no inference runs
+            served = args.model or f"the model of {args.job}"
+            raise SystemExit(f"{served} has no inference; `nextron-cloud models` lists each model's methods")
         price = f"${estimate.price_per_gpu_hour / 100:.2f} per H100-hour ({estimate.gpus} GPUs)"
         _print({"price": price, "estimate": estimate.model_dump(mode="json"), "created": False,
                 "next": "show the cost to the owner; rerun with --yes to start the inference run"})
         sys.exit(3)
-    return client.inference.start(images=args.images, job_id=args.job, max_hours=args.max_hours, idle_timeout=args.idle_timeout,
-                                  name=args.name, tags=args.tag)
+    return client.inference.start(images=args.images, job_id=args.job, model=args.model, max_hours=args.max_hours,
+                                  idle_timeout=args.idle_timeout, name=args.name, tags=args.tag)
 
 
 def _inference_wait(client: NexTron, args: argparse.Namespace) -> Any:
@@ -407,9 +408,11 @@ def _parser() -> argparse.ArgumentParser:
         cmd.add_argument("run_id")
         cmd.set_defaults(run=run)
 
-    inference = groups.add_parser("inference", help="serve a trained job's model on NexCloud's GPUs and call it").add_subparsers(dest="cmd", required=True)
+    inference = groups.add_parser("inference", help="serve a trained job's model, or a base model, on NexCloud's GPUs and call it").add_subparsers(dest="cmd", required=True)
     cmd = inference.add_parser("start", help="price for --max-hours, then start with --yes")
-    cmd.add_argument("--job", required=True, help="a training job that succeeded in the last 7 days")
+    served = cmd.add_mutually_exclusive_group(required=True)
+    served.add_argument("--job", help="a training job that succeeded in the last 7 days")
+    served.add_argument("--model", help="a base model, with no training job (`nextron-cloud models`: those with inference)")
     cmd.add_argument("--max-hours", type=_positive(float), required=True, help="the run stops itself after this long")
     cmd.add_argument("--idle-timeout", type=_positive(int), help="seconds without a request before it stops (default 1800)")
     cmd.add_argument("--name", help="your label for the run")
