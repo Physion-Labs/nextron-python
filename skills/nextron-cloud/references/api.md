@@ -38,7 +38,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | `jobs.estimate(model, dataset_id, layout="auto", params=None)` | `Estimate`: `tokens`, `price_per_mtok`, `credits` (held, US cents), `balance`, `enough`, `metered`, `params`, `steps`, `truncated_samples`, `warnings`, `video` (the video settings, for a dataset with videos); raises `APIError` 422 when the job would be refused |
 | `jobs.progress(id)` | `Progress`: `phase`, `jobs_ahead`, `training`, `checkpoint`, `timeline`, `last_activity`, `idle_seconds` (monitoring.md) |
 | `jobs.events(id, after=0, follow=False, until="training")` | iterator of `Event` (`seq`, `ts`, `type`, `data`) |
-| `jobs.billing(id)` | `Billing`: `billing` (`held`/`settled`/`released`/`not_metered`), `held_credits`, `charged_credits`, `settled_at`; a training job has `price_per_mtok` and `tokens_charged`, an RL or inference run (billed by time; pass its `rl_...` / `inf_...` id) `price_per_hour` and `seconds_charged` |
+| `jobs.billing(id)` | `Billing`: `billing` (`held`/`settled`/`released`/`not_metered`), `held_credits`, `charged_credits`, `settled_at`; a training job has `price_per_mtok` and `tokens_charged`; an RFT job, an RL run or an inference run (pass its `rl_...` / `inf_...` id) has `token_prices` and `usage_charged`, its tokens by kind |
 | `jobs.create(model, dataset_id, layout="auto", params=None, name=None, tags=None, wandb=None, idempotency_key=None)` | `Job` in `queued`; same key → same job (a failed job's key starts a new one). Tags: up to 20, each up to 64 of `A-Z a-z 0-9 _ . : = / + -` |
 | `jobs.get(id)`, `jobs.list(tag=None)` (the whole organisation's, newest first) | `Job`: `id`, `name`, `tags`, `state`, `model`, `layout`, `dataset_id`, `params`, `metrics`, `checkpoint`, `error`, `done`, `checkpoint_ready`; `get` adds `timeline`, `notices`, `tokens_trained`, `config` |
 | `jobs.wait(id, timeout=None, poll_interval=30)` | until training is over (`succeeded`, `failed`, `cancelled`); a failed job is returned, not raised |
@@ -78,7 +78,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 
 | call | does |
 |---|---|
-| `rl.estimate(model, max_hours)` | `RLEstimate`: `price_per_gpu_hour`, `gpus`, `price_per_hour` (the two multiplied), `credits` (held for `max_hours`), `balance`, `enough`; US cents |
+| `rl.estimate(model, max_hours)` | `RLEstimate`: `credits` (held for `max_hours`; the run pays for its tokens and the rest is returned), `price_per_hour` the hold is taken at, `balance`, `enough`; US cents |
 | `rl.start(model, max_hours, max_context=None, max_grad_norm=None, grad_clip=None, idle_timeout=None, images=False, video_fps=None, video_max_frames=None, video_frame_tokens=None, from_job=None, name=None, tags=None)` | `RLRun` in `queued`; 422 for a model without Serverless RL. Video settings: media.md |
 | `rl.connect(id, log_dir=None, log_groups=4)` | `LiveRun` on a ready run (context manager; keeps the run alive while open). `log_dir`: `metrics.jsonl` and `rollouts.jsonl` (the first `log_groups` groups of every step) are written there |
 | `live.sample(prompts, n=1, max_tokens=None, temperature=1.0, top_p=1.0, top_k=-1, stop=None, timeout=None)` | `SampleBatch`: `batch[i][j]` is a `Sample` (`id`, `text`, `finish_reason`, `tokens`); `generate_seconds`, `seconds`. `prompts` is a list, also for one prompt; a prompt is a string, a list of messages, or `{"messages", "tools"}` / `{"tokens"}`. `n` above 1 needs a `temperature` above 0 |
@@ -96,7 +96,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 
 | Call | Returns |
 |---|---|
-| `inference.estimate(job_id=None, model=None, max_hours)` | `RLEstimate`: `price_per_gpu_hour`, `gpus`, `price_per_hour`, `credits` (held for `max_hours`), `balance`, `enough`; US cents |
+| `inference.estimate(job_id=None, model=None, max_hours)` | `RLEstimate`: as `rl.estimate` |
 | `inference.start(job_id=None, model=None, max_hours, idle_timeout=None, name=None, tags=None, images=False)` | `InferenceRun` in `queued`, serving the model of `job_id` or the base model `model` (one of the two); `images=True` lets prompts hold images and videos (inference.md) (the fields of `RLRun`; `params.job_id` for a job's model); 422 for a job that did not succeed or a model without inference, 410 for a job that finished more than 7 days ago |
 | `inference.get(id)`, `inference.list()`, `inference.wait(id, timeout=None, poll_interval=15, on_poll=None)`, `inference.stop(id, wait=False)` | as for RL runs |
 | `inference.connect(id)` | `LiveRun` with `sample` and `add_images` (`train` raises `NexTronError`) |

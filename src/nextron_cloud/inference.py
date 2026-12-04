@@ -16,13 +16,13 @@ class Inference:
     """Inference runs: the model a training job saved, served on the GPUs of the cluster that trained it, so you can try
     it right after training and download it only when it is good. A job's model stays there 7 days. A run can also serve
     a base model, to measure it before training. Call a run with `connect` (NexCloud's batch `sample`) or any OpenAI
-    client (`openai_base_url`). Billed by time from ready to stopped."""
+    client (`openai_base_url`). Billed by its tokens (`ModelMethod.token_prices`)."""
 
     def __init__(self, client: NexTron):
         self._client = client
 
     def estimate(self, *, job_id: str | None = None, model: str | None = None, max_hours: float) -> RLEstimate:
-        """The price per GPU-hour, the run's GPUs, and what `max_hours` would hold; free. `job_id` or `model` as in `start`."""
+        """What `max_hours` would hold (the run pays for its tokens and the rest is returned); free. `job_id` or `model` as in `start`."""
         body = {"job_id": job_id, "model": model, "max_hours": max_hours}
         return RLEstimate.model_validate(self._client._post(
             "/v1/inference/estimate", {k: v for k, v in body.items() if v is not None}, retry=True))

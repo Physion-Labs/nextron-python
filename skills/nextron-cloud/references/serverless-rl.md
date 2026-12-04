@@ -14,8 +14,8 @@ An RL run is a model loaded on a node of GPUs, kept for you until you stop it. Y
 samples with vLLM and trains all of the model's weights (not an adapter) on the same GPUs. There are two ways to drive
 one: NexCloud's own calls (below, the default) and Tinker's API, for code already written for the `tinker` SDK.
 
-A model that has Serverless RL lists `interactive` under its methods in `nextron-cloud models`, with
-`price_per_gpu_hour`; `rl start` answers "coming soon" for one without it.
+A model that has Serverless RL lists `interactive` under its methods in `nextron-cloud models`, with its
+`token_prices`; `rl start` answers "coming soon" for one without it.
 
 ## Start and stop
 
@@ -27,10 +27,12 @@ nextron-cloud rl wait rl_...                                               # 6-8
 nextron-cloud rl stop rl_... --wait                                        # stop billing; returns when the GPUs are released
 ```
 
-An RL run is priced per GPU-hour, by the kind of GPU: `rl start` without `--yes` prints it, e.g. $3.50 per H100-hour
-for a run of 8 GPUs. Numbers are US cents: `price_per_gpu_hour` 350, `gpus` 8, and `credits` is what is held for
-`--max-hours` (350 x 8 x hours). You pay for `billable_seconds` on all of the run's GPUs; the rest of the hold is
-released.
+An RL run is billed by its tokens, at four prices per million (`token_prices` of the model's `interactive` method, US
+cents; `rl start` without `--yes` prints them): `prefill` for the prompt tokens a sample reads, `cached_prefill` for
+those it had read before (a fifth of `prefill`), `sample` for the tokens it generates, `train` for the tokens a
+training step trains (a forward pass that only scores counts as `train`). Starting holds `credits` for `--max-hours`;
+when the run stops, the hold is returned and its tokens are charged. `rl.get(id).usage` is its tokens so far by kind.
+Loading the model and idle time are not billed.
 
 ## Your loop with this SDK: sample, score, train
 
@@ -171,8 +173,7 @@ with client.rl.connect(run.id) as live:
 - Each upload is a dataset of the organisation (named `images of rl_...`, kind `images`), deleted once the run has
   ended. An uploaded dataset with images can be given to a run without a new upload:
   `POST /v1/training/sessions/{id}/images {"dataset_id": ...}`, then name its images `sha256:<hex>`.
-- Images and videos count as tokens of the run's context (media.md); a run is billed by time, so they cost what they
-  add to sampling and training time. Videos are sampled by the run's video settings (`rl.start(video_fps=...)`).
+- Images and videos count as tokens of the run's context (media.md), and are billed as the prompt tokens they are. Videos are sampled by the run's video settings (`rl.start(video_fps=...)`).
 - Not with images or videos: tools in the same prompt, and Tinker's API (`rl.connect` only).
 
 When an RL run that trained at least one step stops, the model is saved and uploaded like a job's checkpoint. The

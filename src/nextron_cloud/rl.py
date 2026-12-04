@@ -16,13 +16,13 @@ if TYPE_CHECKING:
 class RL:
     """Serverless RL: an RL run is a model on a node of GPUs that your own loop samples from and trains, step by
     step. NexCloud runs every sample and every optimizer step. Drive one with `connect` (NexCloud's own calls) or with
-    the `tinker` SDK and tinker-cookbook (`env`). Billed by time from ready to stopped."""
+    the `tinker` SDK and tinker-cookbook (`env`). Billed by its tokens (`ModelMethod.token_prices`)."""
 
     def __init__(self, client: NexTron):
         self._client = client
 
     def estimate(self, *, model: str, max_hours: float) -> RLEstimate:
-        """The price per GPU-hour, the run's GPUs, and what `max_hours` would hold; free."""
+        """What `max_hours` would hold (the run pays for its tokens and the rest is returned); free."""
         return RLEstimate.model_validate(self._client._post(
             "/v1/training/sessions/estimate", {"model": model, "max_hours": max_hours}, retry=True))
 

@@ -5,15 +5,15 @@ description: Run fine-tuning experiments on NexCloud with the `nextron-cloud` Py
 
 # NexCloud
 
-NexCloud trains open models on its own H100s, in two modes:
+NexCloud trains open models on its own GPUs, in two modes:
 
 - **Managed training** (most of this guide): one request = one whole training run. You send a model, a dataset and a few
   settings; the service trains and leaves a checkpoint (a Hugging Face model directory) to download. Supervised
-  fine-tuning (full or LoRA), reinforcement fine-tuning with built-in rewards (RFT, GRPO) and preference training (DPO). Billed by tokens trained.
+  fine-tuning (full or LoRA), reinforcement fine-tuning with built-in rewards (RFT, GRPO) and preference training (DPO). Billed by tokens.
 - **Serverless RL** ([references/serverless-rl.md](references/serverless-rl.md)): an RL run is a loaded model the
   user's own loop samples from and trains step by step (`client.rl.connect`: `sample`, score in your code, `train`;
   or the `tinker` SDK and tinker-cookbook unchanged); NexCloud runs each sample and each optimizer step. For custom
-  RL environments, tools and rewards. Billed by time.
+  RL environments, tools and rewards. Billed by tokens.
 
 Nothing heavy runs on the user's machine in either mode. Text everywhere; images and videos on a few models
 ([references/media.md](references/media.md)).
@@ -31,7 +31,7 @@ e.g. `nextron-cloud guide data`; this page is `nextron-cloud guide`):
 | download, serve and evaluate the checkpoint; upload weights to train from | [references/checkpoints.md](references/checkpoints.md) |
 | reinforcement fine-tuning (RFT, a GRPO job): prompts with answers, built-in rewards | [references/rl.md](references/rl.md) |
 | preference training (a DPO job): prompts with a chosen and a rejected reply | [references/dpo.md](references/dpo.md) |
-| Serverless RL: your own RL loop (this SDK's `sample` / `train`, or the tinker SDK) on NexCloud's GPUs, billed by time | [references/serverless-rl.md](references/serverless-rl.md) |
+| Serverless RL: your own RL loop (this SDK's `sample` / `train`, or the tinker SDK) on NexCloud's GPUs, billed by tokens | [references/serverless-rl.md](references/serverless-rl.md) |
 | try a trained model right after training, without downloading it, or a base model before training: an inference run, called with this SDK or an OpenAI client | [references/inference.md](references/inference.md) |
 | every SDK call and CLI command | [references/api.md](references/api.md) |
 | the HTTP API itself: every endpoint, field and setting | [references/http-api.md](references/http-api.md) |

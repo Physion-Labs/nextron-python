@@ -39,7 +39,8 @@ and `image` / `video` where they are open to your organisation), `tools` (whethe
 | `full`, `lora` | `max_seq_len`, `layouts`, `price_per_mtok`, `defaults` (the optimizer and step settings a job trains with unless it sets them: `max_grad_norm` (0 = no clipping), `adam_beta1`, `adam_beta2`, `adam_epsilon`, and for `lora` `lora_rank`, `lora_alpha`, `lora_dropout`), for `lora` `lora_save` (`adapter` or `merged`, what a job saves unless it sets it), `max_tokens_per_gpu` (the largest `tokens_per_gpu`; null where the model trains with its tuned step) |
 | `dpo` | as above, plus `learning_rate` (the model's default) |
 | `grpo` | `max_seq_len` (prompt + completion), `max_prompt_len`, `max_completion_length`, `rewards` |
-| `interactive` (Serverless RL), `inference` | `max_seq_len` (a prompt and its reply), `layouts`, `price_per_gpu_hour` |
+| `grpo`, `interactive` (Serverless RL), `inference` | also `token_prices`: US cents per million tokens by kind (`prefill`, `cached_prefill`, `sample`, `train`) |
+| `interactive` (Serverless RL), `inference` | `max_seq_len` (a prompt and its reply), `layouts`, `price_per_gpu_hour` (what a run holds) |
 
 ## Datasets
 
@@ -142,7 +143,7 @@ refused with the reason.
 
 | call | does |
 |---|---|
-| `POST /v1/training/sessions/estimate` `{"model", "max_hours"}` | `price_per_gpu_hour`, `gpus`, `price_per_hour`, `credits` held, `balance`, `enough` |
+| `POST /v1/training/sessions/estimate` `{"model", "max_hours"}` | `credits` held for `max_hours` (returned when the run stops; it pays for its tokens), `price_per_hour` the hold is taken at, `balance`, `enough` |
 | `POST /v1/training/sessions` | starts a run: `model`, `max_hours` (required), `max_context` (2,048-16,384), `max_grad_norm`, `grad_clip`, `idle_timeout` (60-14,400 s), `images`, `video_fps` / `video_max_frames` / `video_frame_tokens`, `name`, `tags` |
 | `GET /v1/training/sessions`, `GET /v1/training/sessions/{id}` | `id`, `state` (`queued`, `starting`, `ready`, `closing`, `closed`, `failed`), `model`, `params`, `ready`, `billable_seconds`, `close_requested`, `checkpoint`, `error`, `images` |
 | `POST /v1/training/sessions/{id}/close` | billing stops; the model is saved if it trained a step |

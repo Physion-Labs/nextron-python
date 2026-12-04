@@ -105,9 +105,12 @@ signal: a run there learns from the remaining ~30%.
 
 ## Cost and time
 
-Billed per token at the method's price: every reply and its prompt, all rounds. The estimate holds the most a run could
-use, `max_steps x batch_size x num_generations x (longest prompt + max_completion_length)` tokens, and the charge is what
-was generated, usually much less (replies are shorter than the limit). `jobs.billing(id)` shows both.
+Billed by tokens at four prices per million (`token_prices` of the model's `grpo` method): `prefill` for each prompt
+read in sampling, `cached_prefill` for a prompt read before, `sample` for every generated token, `train` for every
+trained token (each reply with its prompt). The estimate holds the most a run could train,
+`max_steps x batch_size x num_generations x (longest prompt + max_completion_length)` tokens at the old per-token price,
+and the charge is what was used, usually much less. `jobs.billing(id)` shows the hold, the tokens charged by kind
+(`usage_charged`) and the charge.
 
 Measured on Qwen3.8-27B, one 8x H100 node, 64 prompts x 8 replies, replies averaging 3,400 tokens: about 5 minutes a
 round, ~60% of it generating and ~30% training. `jobs.progress` counts whole rounds in its time left.

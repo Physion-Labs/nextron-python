@@ -156,13 +156,22 @@ def _create(client: NexTron, args: argparse.Namespace) -> Any:
     return client.jobs.create(**draft, name=args.name, tags=args.tag or None, wandb=wandb, idempotency_key=args.idempotency_key)
 
 
+def _token_price(client: NexTron, model: str, method: str) -> str:
+    """What a run of the model pays, as a line for a person: its four token prices."""
+    prices = next((m.methods[method].token_prices for m in client.models() if m.id == model and method in m.methods), None)
+    if not prices:
+        return "billed by time"
+    names = (("prefill", "input"), ("cached_prefill", "cached input"), ("sample", "output"), ("train", "trained"))
+    shown = [f"{name} ${prices[kind] / 100:.2f}" for kind, name in names if kind != "train" or method != "inference"]
+    return "per 1M tokens: " + ", ".join(shown)
+
+
 def _rl_start(client: NexTron, args: argparse.Namespace) -> Any:
     if not args.yes:
         estimate = client.rl.estimate(model=args.model, max_hours=args.max_hours)
         if estimate.price_per_gpu_hour is None:   # no price: the model has no RL runs
             raise SystemExit(f"{args.model} has no Serverless RL; `nextron-cloud models` lists each model's methods")
-        price = f"${estimate.price_per_gpu_hour / 100:.2f} per H100-hour ({estimate.gpus} GPUs)"
-        _print({"price": price, "estimate": estimate.model_dump(mode="json"), "created": False,
+        _print({"price": _token_price(client, args.model, "interactive"), "estimate": estimate.model_dump(mode="json"), "created": False,
                 "next": "show the cost to the owner; rerun with --yes to start the RL run"})
         sys.exit(3)
     return client.rl.start(model=args.model, max_hours=args.max_hours, max_context=args.max_context,
@@ -197,8 +206,8 @@ def _inference_start(client: NexTron, args: argparse.Namespace) -> Any:
         if estimate.price_per_gpu_hour is None:   # no price: the model has no inference runs
             served = args.model or f"the model of {args.job}"
             raise SystemExit(f"{served} has no inference; `nextron-cloud models` lists each model's methods")
-        price = f"${estimate.price_per_gpu_hour / 100:.2f} per H100-hour ({estimate.gpus} GPUs)"
-        _print({"price": price, "estimate": estimate.model_dump(mode="json"), "created": False,
+        model = args.model or client._get(f"/v1/training/jobs/{args.job}")["model"]
+        _print({"price": _token_price(client, model, "inference"), "estimate": estimate.model_dump(mode="json"), "created": False,
                 "next": "show the cost to the owner; rerun with --yes to start the inference run"})
         sys.exit(3)
     return client.inference.start(images=args.images, job_id=args.job, model=args.model, max_hours=args.max_hours,

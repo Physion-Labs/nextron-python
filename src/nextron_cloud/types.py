@@ -47,7 +47,10 @@ class ModelMethod(_Model):
     max_seq_len: int  # the longest sample a job of this method trains
     layouts: list[str]  # the GPU setups it trains on, in the order `layout="auto"` tries them
     price_per_mtok: int | None = None  # US cents per million tokens trained; None: not charged
-    price_per_gpu_hour: int | None = None  # the interactive method (Serverless RL): US cents per GPU-hour
+    price_per_gpu_hour: int | None = None  # interactive and inference: what a run holds per GPU-hour, US cents
+    # grpo (RFT), interactive (Serverless RL) and inference: US cents per million tokens by kind: prefill (prompt
+    # tokens read), cached_prefill (prompt tokens read before), sample (generated), train; None: not billed by tokens
+    token_prices: dict[str, int] | None = None
     defaults: dict[str, float] | None = None  # optimizer and step settings a job trains with unless it sets them
     lora_save: str | None = None  # LoRA: "adapter" or "merged", what a job saves unless it sets lora_save
     max_tokens_per_gpu: int | None = None  # the largest params.tokens_per_gpu; None: the model's tuned step only
@@ -165,7 +168,9 @@ class RLRun(_Model):
     billable_seconds: int = 0  # ready until it began to close, or to now
     close_requested: bool = False
     checkpoint: dict[str, Any] | None = None  # the trained model, once the run has stopped
-    price_per_hour: int | None = None  # US cents for all of its GPUs: billable_seconds x price_per_hour / 3600 is the cost so far
+    price_per_hour: int | None = None  # US cents an hour its hold was taken at
+    token_prices: dict[str, int] | None = None  # US cents per million tokens by kind: what the run pays for its usage
+    usage: dict[str, int] | None = None  # its tokens so far by kind (prefill, cached_prefill, sample, train); None: none counted yet
     gpus: int | None = None
     error: str | None = None
     name: str | None = None
@@ -291,7 +296,7 @@ class RLEstimate(_Model):
     price_per_gpu_hour: int | None  # US cents; None: the model has no Serverless RL yet
     gpus: int | None  # the GPUs of an RL run of this model
     price_per_hour: int | None  # price_per_gpu_hour x gpus
-    credits: int | None  # US cents held at start for max_hours; the charge is for the time from ready to stopped
+    credits: int | None  # US cents held at start for max_hours; the run pays for its tokens and the rest is returned
     balance: int
     enough: bool
 
@@ -325,8 +330,11 @@ class Billing(_Model):
     # a training job is charged by tokens
     price_per_mtok: int | None = None
     tokens_charged: int | None = None
-    # an RL or inference run is charged by time, from ready to stopped
-    price_per_hour: int | None = None  # US cents, for all of the run's GPUs
+    # an RFT job, an RL run or an inference run is charged for its tokens by kind
+    token_prices: dict[str, int] | None = None  # US cents per million tokens: prefill, cached_prefill, sample, train
+    usage_charged: dict[str, int] | None = None  # the tokens charged, by kind
+    # a run from before token billing was charged by time, from ready to stopped
+    price_per_hour: int | None = None
     seconds_charged: int | None = None
 
 

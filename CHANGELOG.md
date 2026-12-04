@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0rc53
+
+- RFT, Serverless RL and inference are billed by tokens at four prices (prompt, cached prompt, generated, trained):
+  `token_prices` on a model's methods, `usage` on a run, `token_prices` and `usage_charged` in `jobs.billing`; `rl start`
+  and `inference start` print the token prices. The guide no longer names a price per GPU-hour.
+
 ## 0.1.0rc52
 
 - Guide: `qwen4-35b-a3b` trains on samples with tool calls, and its checkpoint is in the layout of Qwen's release.

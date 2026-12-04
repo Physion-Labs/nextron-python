@@ -2,8 +2,9 @@
 
 An inference run serves the model a training job saved, on the GPUs of the cluster that trained it: try a fine-tune
 right after training, and download it (checkpoints.md) only when it is good. A job's model stays there for 7 days
-after training. Billed by time, like an RL run: from ready to stopped, per GPU-hour (`inference start` without
-`--yes` prints the price); loading the model and stopping are not billed. A run stops itself after `--max-hours`, or
+after training. Billed by its tokens, like an RL run's sampling: prompt tokens read, cached prompt tokens and
+generated tokens, at the model's `token_prices` (`inference start` without `--yes` prints them; an answer's `usage`
+names its cached prompt tokens); loading the model and idle time are not billed. A run stops itself after `--max-hours`, or
 after `--idle-timeout` seconds without a request (default 1800).
 
 A run can also serve a base model with no training job, to measure it on your evaluation set before training: start
