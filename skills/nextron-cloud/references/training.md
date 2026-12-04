@@ -16,7 +16,8 @@
 - `name`, `maker`, `params`, `active_params`, `architecture`.
 
 Pick by: the method you need, a `max_seq_len` that holds the data (`dataset.tokens[model].max`), price, and queue.
-Longer-context versions are separate ids (for example `...-256k`) with their own price.
+Longer-context versions are separate ids (for example `...-256k`, or `qwen4-35b-a3b-1m` for samples up to 1M tokens)
+with their own price.
 
 ## Methods
 
@@ -156,6 +157,7 @@ A dataset under one step's tokens (see above; for example a few thousand short s
 | `nemotron-3-super-120b` | 6-8 min | 3-6 min | 22-28 min | 247-258 GB |
 | the `olmo-3-7b` ids, `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-9b-base` | 1.5-2 min | under 1 min | 2-5 min | 9-19 GB |
 | `qwen3.6-35b-a3b`, `qwen3.5-35b-a3b-base` | 4 min | 1 min | about 45 min | 72 GB |
+| `qwen4-35b-a3b` | 3 min | 1-2 min | 6 min or more | 114 GB |
 | `mimo-311b`, `glm-5.3-flash`, `minimax-m3.1-flash`, `deepseek-v4.1-flash` | 4-5 min | 9-13 min | 35-60 min | 600 GB+ |
 
   Plus the wait in the queue when no GPU setup is free (`models()` shows `available` and `queued`). Uploads from one

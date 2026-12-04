@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0rc51
+
+- Guide: `qwen4-35b-a3b` (full, LoRA, DPO, RFT, Serverless RL, inference; images and videos) and its 1M-token id
+  `qwen4-35b-a3b-1m`: its chat layout in training, thinking and `reasoning_effort` in inference, start-up, save and
+  upload times.
+
 ## 0.1.0rc50
 
 - Guide: a validation set can have images and videos when the training set has images, and Nemotron-3-Super-120B and

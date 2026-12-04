@@ -53,7 +53,9 @@ thinking mode shows in its chat template (`chat_template.jinja` in a checkpoint)
 - **Reasoning:** jobs train in non-thinking mode. An assistant message without reasoning is trained as
   `<think>\n\n</think>\n\n` + the answer, so the model learns to answer directly. To train reasoning, put it in the
   assistant content as `<think>\n...\n</think>\n\n` followed by the answer; it is kept and trained. Serve the
-  checkpoint the same way (see checkpoints.md).
+  checkpoint the same way (see checkpoints.md). `qwen4-35b-a3b` lays this out as its own chat template does: a
+  first system turn `Reasoning effort is set to off.`, then `<think></think>` + the answer (write reasoning as
+  `<think>...</think>` + the answer).
 - **Long samples:** a sample longer than the job's `max_seq_len` keeps its **last** `max_seq_len` tokens (the start
   of the conversation is cut). `params={"truncation_side": "right"}` keeps its first tokens instead; then a reply that
   lies past the limit is not trained (a long question with its answer at the end trains no token). The job's notices

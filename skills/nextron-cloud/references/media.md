@@ -4,6 +4,7 @@
 |---|---|---|
 | `qwen3.8-27b`, `gemma-4-26b-a4b`, and their `...-256k` ids | yes | yes |
 | `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-9b-base`, `qwen3.6-35b-a3b`, `qwen3.5-35b-a3b-base` | yes | yes |
+| `qwen4-35b-a3b` | yes | yes |
 | `muse-glimmer-30b` | yes | not yet |
 
 They train with SFT (full or LoRA) and RFT, and go in Serverless RL prompts (serverless-rl.md). Not yet: DPO. A job

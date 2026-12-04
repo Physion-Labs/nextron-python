@@ -47,6 +47,9 @@ reply = llm.chat.completions.create(model="any", messages=[{"role": "user", "con
   `extra_body={"chat_template_kwargs": {"enable_thinking": True}}`.
 - A model that reasons before it answers (`muse-glimmer-30b`) returns the answer as the content and the reasoning
   apart: `reasoning_content` in a chat completion, `reasoning` on a sample. Give `max_tokens` room for both.
+- `qwen4-35b-a3b` with thinking on returns its reasoning apart as well (the message's `reasoning`), and takes how
+  much to think beside it: `extra_body={"chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "low"}}`
+  (`low`, `high` or `xhigh`; `high` when unset).
 - `stream=True` streams the answer as it is generated; a long answer should stream. Without it, one call must finish
   in about 90 seconds through the public API: keep `max_tokens` moderate, and send large batches with `connect`
   instead (it polls, so it has no such limit).
