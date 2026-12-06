@@ -52,7 +52,7 @@ class RL:
 
     def wait(self, run_id: str, *, timeout: float | None = None, poll_interval: float = 15,
              on_poll: Callable[[RLRun], None] | None = None) -> RLRun:
-        """Wait until the run is ready (its model is loaded: 6-8 minutes). NexTronError if it ended instead.
+        """Wait until the run is ready (its model is loaded: 6-12 minutes). NexTronError if it ended instead.
         `on_poll` sees every poll's run, e.g. to print progress."""
         def get() -> RLRun:
             run = self.get(run_id)
@@ -65,8 +65,8 @@ class RL:
         return run
 
     def stop(self, run_id: str, *, wait: bool = False, timeout: float | None = None, poll_interval: float = 10) -> RLRun:
-        """Stop the run. Billing stops at once and the state becomes `closing`; the GPUs are released about a
-        minute later, after the model is saved if it trained any step (then `jobs.wait_checkpoint(run_id)`).
+        """Stop the run. Nothing more is counted and the state becomes `closing`; the GPUs are released a few
+        minutes later, after the model is saved if it trained any step (then `jobs.wait_checkpoint(run_id)`).
         With `wait`, returns once it is `closed`."""
         run = RLRun.model_validate(self._client._post(f"/v1/training/sessions/{run_id}/close", retry=True))
         if wait:

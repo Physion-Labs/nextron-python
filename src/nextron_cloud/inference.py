@@ -56,7 +56,7 @@ class Inference:
         return run
 
     def stop(self, run_id: str, *, wait: bool = False, timeout: float | None = None, poll_interval: float = 10) -> InferenceRun:
-        """Stop the run: billing stops at once and the GPUs are released about a minute later."""
+        """Stop the run: nothing more is counted, and the GPUs are released shortly after."""
         run = InferenceRun.model_validate(self._client._post(f"/v1/inference/{run_id}/stop", retry=True))
         if wait:
             run = poll(lambda: self.get(run_id), lambda r: r.done, timeout, poll_interval)

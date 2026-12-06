@@ -106,8 +106,8 @@ A step's size is set one of three ways: by default (each GPU packs `max_tokens_p
 `gpus x tokens_per_gpu x gradient_accumulation_steps` tokens, in whole samples). The last works where
 `max_tokens_per_gpu` is set, including models without `batch_size`; the estimate's `steps` shows what it gives.
 
-Without `batch_size`, each GPU packs about 64K tokens a step (128K for `qwen3.8-27b` and `gemma-4-26b-a4b`), so a step
-on 8 GPUs trains roughly 470K tokens (about 1M on those two), whatever the sample lengths. Steps per epoch ≈ dataset
+Without `batch_size`, each GPU packs the method's `max_tokens_per_gpu` a step (64K, or 128K on the smaller models), so a step
+on 8 GPUs trains roughly 470K tokens (about 1M at 128K), whatever the sample lengths. Steps per epoch ≈ dataset
 tokens (`dataset.tokens[model].total`) / tokens a step: 5M tokens on 8 GPUs ≈ 11 steps an epoch at 64K, 5 at 128K. `max_steps` cannot add steps beyond the epochs.
 
 `batch_size` (samples a step, where `models()` allows it) gives smaller, more numerous steps, but each GPU must get at
@@ -176,7 +176,8 @@ A dataset under one step's tokens (see above; for example a few thousand short s
 - **Validation set** on every real run, from the same distribution as the training data but not in it. Compare runs
   on `val_loss`, not training loss. Keep a separate **test set** that is never uploaded for the final comparison with
   the base model: the validation set steers your choices, so it is no longer an unbiased judge.
-- **Sweeps:** an account can have 10 jobs queued or running. Submit the whole sweep (`nextron-cloud sweep`, below),
+- **Sweeps:** an account can have 10 jobs queued or running, and they hold at most 2 GPU nodes at once: the rest wait
+  in the queue. Submit the whole sweep (`nextron-cloud sweep`, below),
   then wait; jobs queue when GPUs are busy and run in submission order. `jobs.list()` returns every job of the
   organisation, other members' and older runs included, so find yours by tag.
 - **A budget** means what is charged, but plan with the estimates (`credits`, what is held): the charge stays close

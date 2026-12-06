@@ -63,11 +63,11 @@ A job trained on images or videos is served with them when the run starts with `
 prompts then hold image and video parts as in media.md ("Serve the trained model"). Videos are read with the frame
 settings the job trained with. A prompt's images and videos count toward the run's context (`max_seq_len` of the
 `inference` method). 
-The run is billed from ready, and files it has not seen are uploaded and checked first, which can take minutes. For
+Files the run has not seen are uploaded and checked first, which can take minutes while the run waits. For
 an evaluation set, check the files before the run starts and give them to it:
 
 ```python
-media = client.datasets.upload_images(paths)                 # checked now, before any run is billed
+media = client.datasets.upload_images(paths)                 # checked now, before any run starts
 run = client.inference.wait(client.inference.start(job_id="job_...", max_hours=1, images=True).id)
 with client.inference.connect(run.id) as live:
     live.add_images(paths, dataset_id=media.id)                 # the run takes the checked files: seconds

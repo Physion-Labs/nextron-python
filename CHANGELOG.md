@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0rc54
+
+- Guide: an RL or inference run is billed by its tokens in every page (some still said by time); what a
+  `qwen4-35b-a3b` RL run measures (load time, `kl_sample_train`, no cached prompt tokens, its tokenizer with the
+  `tinker` SDK); an organisation's jobs hold at most 2 GPU nodes at once; per-GPU row lengths come from
+  `max_tokens_per_gpu`. A `muse-glimmer-30b` RL reply has its reasoning apart (`Sample.reasoning`).
+
 ## 0.1.0rc53
 
 - RFT, Serverless RL and inference are billed by tokens at four prices (prompt, cached prompt, generated, trained):

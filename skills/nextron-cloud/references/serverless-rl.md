@@ -7,7 +7,7 @@ NexCloud has two modes.
 | You send | a dataset and settings | prompts and rewards from your own loop |
 | NexCloud runs | the whole training run | every sample and every optimizer step, on the run's GPUs |
 | Client | this SDK: `jobs` | this SDK: `rl.connect`; or the `tinker` SDK, pointed at the run |
-| Billed by | tokens trained | time, from ready to stopped |
+| Billed by | tokens trained | tokens: prompts read, replies sampled, sequences trained |
 | Use it for | fine-tuning on examples; RL with a built-in reward | your own RL loop: environments, tools, multi-turn episodes, your reward code |
 
 An RL run is a model loaded on a node of GPUs, kept for you until you stop it. Your loop, environments and reward code run on your machine; NexCloud
@@ -22,14 +22,14 @@ A model that has Serverless RL lists `interactive` under its methods in `nextron
 ```bash
 nextron-cloud rl start --model qwen3.8-27b --max-hours 2                   # the price only: exits 3, starts nothing
 nextron-cloud rl start --model qwen3.8-27b --max-hours 2 --yes             # after the owner agreed
-nextron-cloud rl wait rl_...                                               # 6-8 minutes; progress on stderr
+nextron-cloud rl wait rl_...                                               # 6-12 minutes; progress on stderr
 ...                                                                        # your loop, one of the two ways below
-nextron-cloud rl stop rl_... --wait                                        # stop billing; returns when the GPUs are released
+nextron-cloud rl stop rl_... --wait                                        # stop the run; returns when it has closed
 ```
 
 An RL run is billed by its tokens, at four prices per million (`token_prices` of the model's `interactive` method, US
 cents; `rl start` without `--yes` prints them): `prefill` for the prompt tokens a sample reads, `cached_prefill` for
-those it had read before (a fifth of `prefill`), `sample` for the tokens it generates, `train` for the tokens a
+those it had read before (a fifth of `prefill`; runs of `qwen3.8-27b` and `qwen4-35b-a3b` read every prompt in full and count none), `sample` for the tokens it generates, `train` for the tokens a
 training step trains (a forward pass that only scores counts as `train`). Starting holds `credits` for `--max-hours`;
 when the run stops, the hold is returned and its tokens are charged. `rl.get(id).usage` is its tokens so far by kind.
 Loading the model and idle time are not billed.
@@ -55,7 +55,8 @@ finally:
 
 - `sample`: a prompt is a string (one user message), a list of chat messages, or `{"messages": [...], "tools": [...]}`;
   the run renders it with the model's chat template, so you need no tokenizer. All prompts of a call are generated
-  together. `batch[i][j]` is reply `j` to prompt `i`: `.text`, `.finish_reason` (`stop` or `length`), `.tokens`.
+  together. `batch[i][j]` is reply `j` to prompt `i`: `.text`, `.finish_reason` (`stop` or `length`), `.tokens`. On a model that
+  reasons before it answers (`muse-glimmer-30b`), `.text` is the answer and `.reasoning` what it wrote before it.
 - `train`: one reward per reply. The run kept each reply's tokens and sampler logprobs, so only the rewards
   travel. The advantage of a reply is its reward minus the mean reward of the replies to the same prompt
   (`advantage="centered"`); `"normalized"` also divides by their standard deviation, `"raw"` uses the reward as it is.
@@ -69,10 +70,11 @@ finally:
   - how it went: `reward_mean`, `reward_std`, `zero_variance_fraction` (groups whose replies all got the same reward
     teach nothing: mostly `all_best_fraction` means the task is too easy, `all_worst_fraction` too hard),
     `truncated_fraction` (replies cut by `max_tokens`), `completion_length_mean`, `kl_sample_train` (near 0 when the
-    sampler and the trainer agree; a rising value says the learning rate is too high);
+    sampler and the trainer agree; a rising value says the learning rate is too high. On `qwen4-35b-a3b` it is
+    0.3-0.5 from the first step, as the two round differently and this model amplifies it: watch whether it rises);
   - where the time went: `idle_s` before the step, then `step_s` = `generation_s` + `train_s` + `client_s`. `client_s` is the run waiting for
-    you (scoring, the network), and it is billed like the rest: speed up your reward code if it is large;
-  - what was trained: `tokens`, `tokens_per_s_per_gpu`, `rows`, `row_fill`; and `session_s`, about what is billed so far.
+    you (scoring, the network): it is not billed, but the run's GPUs wait, so speed up your reward code if it is large;
+  - what was trained: `tokens`, `tokens_per_s_per_gpu`, `rows`, `row_fill`; and `session_s`, the run's time so far.
 - Look at what the model writes: `nextron-cloud rl rollouts rl_...` (`client.rl.rollouts(id, step=N)`)
   shows the best and the worst group of a training call with their rewards, kept by the run itself.
 - Keep a record of the run: `client.rl.connect(id, log_dir="runs/math-1")` appends every step's record to
@@ -84,7 +86,8 @@ finally:
   aim for 0.9 or more by sampling `gpus * rows * row_tokens` tokens a step (prompts included) for a whole number of
   `rows`. Just over a multiple is the worst case: one more row on every GPU, each partly empty. `row_tokens` differs by
   model, and a mixture-of-experts model (`gemma-4-26b-a4b`) pads every row to a fixed length: there a partly filled
-  row costs as much as a full one, and the first step at a row length takes 20-50 s longer than the ones after it.
+  row costs as much as a full one, and the first step at a row length takes 20-50 s longer than the ones after it
+  (1-3 minutes on `qwen4-35b-a3b`).
 - An open `LiveRun` tells the run you are alive every 20 seconds, so slow reward code is fine; if your process dies
   the run stops 3 minutes later.
 
@@ -104,25 +107,27 @@ python -m tinker_cookbook.recipes.math_rl.train env=gsm8k model_name=Qwen/Qwen3.
 ```
 
 In Python: `os.environ.update(client.rl.env(run.id))` before `import tinker` (it holds your key: do not
-print it). [nextron-cookbook](https://github.com/Physion-Labs/nextron-cookbook) has tested settings for cookbook
+print it). On `qwen4-35b-a3b` the `tinker` SDK's `get_tokenizer()` cannot load the model's tokenizer:
+`pip install tiktoken xgrammar` and load it with `AutoTokenizer.from_pretrained("Qwen/Qwen4-35B-A3B", trust_remote_code=True)`. [nextron-cookbook](https://github.com/Physion-Labs/nextron-cookbook) has tested settings for cookbook
 recipes (`nextron-cookbook run math`), measured results and the full compatibility table.
 
 ## Rules
 
-- An RL run costs money from the moment it is ready until it is stopped, whether or not anything trains. Show the
-  owner the price first (`rl start` without `--yes`), and always stop it: when your loop ends, and when it fails.
+- An RL run keeps its GPUs and its hold of credits until it is stopped, whether or not anything trains. Show the
+  owner the prices first (`rl start` without `--yes`), and always stop it: when your loop ends, and when it fails.
 - It also stops itself: when your training client ends its session (with the `tinker` SDK: the end of a
   `with tinker.ServiceClient() as service:` block, or `service.close("success").result()`; the state becomes
   `closing` within about 15 seconds), after `--max-hours`, and after `--idle-timeout` seconds (default 1800) without
-  a sample or a training step. A client that goes away without ending its session leaves the run ready, and billed,
-  until 3 minutes after its last heartbeat: a killed process, and also a script that made a bare
+  a sample or a training step. A client that goes away without ending its session leaves the run ready, with its
+  hold, until 3 minutes after its last heartbeat: a killed process, and also a script that made a bare
   `tinker.ServiceClient()` and returned (the `tinker` SDK does not end the session when the process exits). Stop it
-  yourself to stop billing sooner, and in scripts stop it in a `trap` or `finally`.
-- Billing stops when the run begins to stop (state `closing`): your `rl stop`, the client finishing, or the limits
-  above. The engine then saves the model if it trained and releases the GPUs about a minute later (`closed`). A new
-  run of the same model may wait in `queued` until then.
-- One training loop per RL run, driven one way: a second training client is refused, and so is the `tinker` SDK on a
-  run used through `rl.connect` (and the other way round). Start another RL run for another loop.
+  yourself to release it sooner, and in scripts stop it in a `trap` or `finally`.
+- When the run begins to stop (state `closing`: your `rl stop`, the client finishing, or the limits above), the
+  engine saves the model if it trained and releases the GPUs a few minutes later (`closed`). The hold is then
+  returned and the run's tokens are charged. A new run of the same model may wait in `queued` until then.
+- One training loop per RL run, driven one way: the `tinker` SDK is refused on a run used through `rl.connect` (and
+  the other way round). Two `rl.connect` loops on one run are not told apart, and their steps would mix: start
+  another RL run for another loop.
 - `rl env` never prints your key (its line refers to `$NEXTRON_API_KEY`). `client.rl.env()` returns it for
   `os.environ`: never print or log that value.
 - Learning rates are for full-parameter training: 1e-6 to 2e-6 for RL on a 27B model, about 10x below LoRA defaults.
@@ -144,8 +149,8 @@ Per step, from your loop: Adam's `learning_rate`, `beta1`, `beta2`, `eps`, `weig
 
 ## States and the trained model
 
-`queued` -> `starting` (the model loads, 6-8 minutes; not billed) -> `ready` -> `closing` (not billed) -> `closed`, or
-`failed`. `rl get` shows `billable_seconds`. A failed run is not charged.
+`queued` -> `starting` (the model loads, 6-8 minutes, about 12 on `qwen4-35b-a3b`; not billed) -> `ready` -> `closing` -> `closed`, or
+`failed`. `rl get` shows `usage`, its tokens so far by kind. A failed run is not charged.
 
 Two kinds of id appear: `rl_...` is the RL run, for every `nextron-cloud` command. The `tinker` SDK prints its own
 ids and paths (`nx-...`, `tinker://nx-.../weights/final`); they are not arguments to anything here.

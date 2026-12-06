@@ -281,7 +281,7 @@ class LiveRun:
         self._prompts.clear()
 
     def finish(self) -> None:
-        """Your loop is over: the run saves the model if it trained and stops (billing stops)."""
+        """Your loop is over: the run saves the model if it trained and stops."""
         self.close()
         self._call("POST", "/finish")
 

@@ -87,10 +87,10 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | `live.info()`, `live.finish()`, `live.close()` | the model, context and `round`; save the model and stop the run; stop the keep-alive only |
 | `rl.rollouts(id, step=None)` | `RLRollouts`: a few rollouts of a training call (the latest without `step`): `steps`, `step`, `groups` (the best and the worst group: `reward_mean`, `episodes` with `reward`, `advantage`, `turns` of `prompt` / `reply` / `truncated`); CLI `rl rollouts ID [--step N]` |
 | `rl.metrics(id)` | `list[RLStep]`: the record of every training call (`TrainStep`'s fields and `ts`), also after the run stopped; CLI `rl metrics ID` |
-| `rl.get(id)`, `rl.list()` | `RLRun`: `id`, `state` (`queued`, `starting`, `ready`, `closing`, `closed`, `failed`), `model`, `params`, `ready`, `billable_seconds`, `close_requested`, `checkpoint`, `error`, `done` |
+| `rl.get(id)`, `rl.list()` | `RLRun`: `id`, `state` (`queued`, `starting`, `ready`, `closing`, `closed`, `failed`), `model`, `params`, `ready`, `token_prices`, `usage` (its tokens so far by kind), `close_requested`, `checkpoint`, `error`, `done` |
 | `rl.wait(id, timeout=None, poll_interval=15, on_poll=None)` | until `ready`; `NexTronError` if it ended instead |
 | `rl.env(id)` | `{"TINKER_BASE_URL", "TINKER_API_KEY"}` for the `tinker` SDK; the second holds your key |
-| `rl.stop(id, wait=False)` | billing stops, state `closing`; `wait=True` returns at `closed`. The model is saved if it trained a step (then `jobs.wait_checkpoint(id)`, `jobs.download_checkpoint(id, dest)`) |
+| `rl.stop(id, wait=False)` | the run stops (state `closing`); `wait=True` returns at `closed`. The model is saved if it trained a step (then `jobs.wait_checkpoint(id)`, `jobs.download_checkpoint(id, dest)`) |
 
 ## Inference
 

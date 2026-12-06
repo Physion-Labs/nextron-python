@@ -189,7 +189,7 @@ def _rl_wait(client: NexTron, args: argparse.Namespace) -> Any:
         elapsed = time.monotonic() - started
         if elapsed - shown[0] >= 60:
             shown[0] = elapsed
-            print(f"{run.state}, {elapsed:.0f} s (loading the model takes 6-8 minutes, about 20 for a two-node model)", file=sys.stderr, flush=True)
+            print(f"{run.state}, {elapsed:.0f} s (loading the model takes 6-12 minutes, about 20 for a two-node model)", file=sys.stderr, flush=True)
     return client.rl.wait(args.run_id, timeout=args.timeout, on_poll=progress)
 
 
@@ -403,11 +403,11 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("run_id")
     cmd.add_argument("--step", type=int, help="the training call; the latest without")
     cmd.set_defaults(run=lambda c, a: c.rl.rollouts(a.run_id, step=a.step))
-    cmd = rl.add_parser("wait", help="until the model is loaded (6-8 minutes): progress on stderr, then the run")
+    cmd = rl.add_parser("wait", help="until the model is loaded (6-12 minutes): progress on stderr, then the run")
     cmd.add_argument("run_id")
     cmd.add_argument("--timeout", type=float, help="give up after this many seconds (the run goes on)")
     cmd.set_defaults(run=_rl_wait)
-    cmd = rl.add_parser("stop", help="stop billing; the model is saved if it trained")
+    cmd = rl.add_parser("stop", help="stop the run; the model is saved if it trained")
     cmd.add_argument("run_id")
     cmd.add_argument("--wait", action="store_true", help="return once it is closed and the GPUs are released (about a minute)")
     cmd.set_defaults(run=lambda c, a: c.rl.stop(a.run_id, wait=a.wait))
@@ -434,7 +434,7 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("run_id")
     cmd.add_argument("--timeout", type=float, help="give up after this many seconds (the run goes on)")
     cmd.set_defaults(run=_inference_wait)
-    cmd = inference.add_parser("stop", help="stop billing; the GPUs are released about a minute later")
+    cmd = inference.add_parser("stop", help="stop the run")
     cmd.add_argument("run_id")
     cmd.add_argument("--wait", action="store_true", help="return once it is closed")
     cmd.set_defaults(run=lambda c, a: c.inference.stop(a.run_id, wait=a.wait))

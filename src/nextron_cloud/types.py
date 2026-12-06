@@ -195,7 +195,7 @@ class Sample(_Model):
     finish_reason: str  # "stop" or "length"
     tokens: int  # how many it has
     token_ids: list[int] | None = None
-    reasoning: str | None = None  # an inference run of a model that reasons before it answers (Muse-Glimmer): `text` is the answer
+    reasoning: str | None = None  # a model that reasons before it answers (Muse-Glimmer): `text` is the answer
 
 
 class SampleBatch(_Model):
@@ -246,7 +246,7 @@ class TrainStep(_Model):
     generation_s: float  # of it, sampling
     train_s: float  # of it, training
     client_s: float  # of it, the run waiting for you: scoring, the network
-    session_s: float  # since the model was loaded: about what is billed so far
+    session_s: float  # since the model was loaded
     tokens: int | None = None  # all tokens of the trained sequences, prompts included
     tokens_per_s_per_gpu: float | None = None
     gpus: int | None = None

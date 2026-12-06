@@ -47,8 +47,8 @@ uv run nextron-cloud me              # works = ready; prints the organisation an
 Use uv, not plain pip. Commands in this guide are written `nextron-cloud ...`: run them as `uv run nextron-cloud ...`
 (Python as `uv run python ...`), or activate `.venv` first.
 
-No key yet: accounts are by invitation (ask Physion Labs, support@physionlabs.ai). The owner signs in at
-https://nexcloud.physionlabs.ai, opens **API keys** (only an organisation owner can create one) and adds credit under
+No key yet: join the waitlist at https://nexcloud.physionlabs.ai. Once the account is open the owner signs in
+there, opens **API keys** (only an organisation owner can create one) and adds credit under
 **Billing**. Never print the key or write it into files you commit.
 
 ## Rules

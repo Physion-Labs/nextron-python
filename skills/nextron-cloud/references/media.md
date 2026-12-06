@@ -65,7 +65,7 @@ nextron-cloud jobs create --model qwen3.8-27b --dataset ds_... --param video_fps
 - Videos: re-encoded as H.264 at up to 16 frames a second and up to 1280 x 720; the audio is dropped. Training then
   samples frames from each, by the job's video settings (below).
 - A sample with images or videos is never cut: a job is refused if the longest one is over `max_seq_len`. It must also
-  fit one GPU's row: 128K tokens on `qwen3.8-27b` and `gemma-4-26b-a4b`, 64K on the others, also on a long-context id.
+  fit one GPU's row (the method's `max_tokens_per_gpu`: 128K or 64K by model), also on a long-context id.
   Text samples beside it may be longer.
 
 ## Video settings
@@ -87,8 +87,8 @@ A job (`--param`) or an RL run (`rl.start(...)`) chooses how its videos are samp
 - Fast motion: raise `video_fps`. Long videos: raise `video_max_frames` so the frames stay close together. Small text
   or detail in the picture: raise `video_frame_tokens`. Each costs tokens.
 - A choice the model does not take, or a video that no longer fits the row, is refused with what fits.
-- An inference run serves the `inference` method's `max_seq_len` a request, video tokens included: the model's
-  training length (65,536; 131,072 on `muse-glimmer-30b`), so a request as long as a training sample fits. A longer
+- An inference run serves the `inference` method's `max_seq_len` a request, video tokens included
+  (65,536; 131,072 on `muse-glimmer-30b`). A longer
   one is refused with HTTP 400 naming both lengths.
 
 ## Tokens and cost
