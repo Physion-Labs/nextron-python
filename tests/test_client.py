@@ -323,7 +323,7 @@ def test_serve_rewards_scores_each_batch_until_the_job_is_done(make_client):
 
 
 def test_a_model_without_rl_runs_is_refused_a_quote(make_client, monkeypatch):
-    nothing = {"price_per_gpu_hour": None, "gpus": None, "price_per_hour": None, "credits": None, "balance": 10000, "enough": True}
+    nothing = {"credits": None, "balance": 10000, "enough": True}
     make_client(lambda request: httpx.Response(200, json=nothing))
     monkeypatch.setenv("NEXTRON_API_KEY", "nk_test")
     monkeypatch.setenv("NEXTRON_BASE_URL", "https://api.test")
@@ -334,7 +334,7 @@ def test_a_model_without_rl_runs_is_refused_a_quote(make_client, monkeypatch):
 
 def priced_model(model_id, method):
     """A model as /v1/models gives it, with token prices on one method."""
-    info = {"max_seq_len": 16384, "layouts": ["1x8-h100"], "price_per_gpu_hour": 350,
+    info = {"max_seq_len": 16384, "layouts": ["1x8-h100"],
             "token_prices": {"prefill": 30, "cached_prefill": 6, "sample": 150, "train": 100}}
     return {"id": model_id, "name": "M", "maker": "x", "params": "1B", "active_params": "1B", "architecture": "x",
             "input": ["text"], "methods": {method: info}, "batch_size": True, "validation_set": True, "layouts": {}}
@@ -349,8 +349,7 @@ def test_an_rl_run_is_priced_first_and_its_env_points_tinker_at_it_without_print
         if request.url.path == "/v1/models":
             return httpx.Response(200, json=[priced_model("qwen3.8-27b", "interactive")])
         if request.url.path.endswith("/estimate"):
-            return httpx.Response(200, json={"price_per_gpu_hour": 300, "gpus": 8, "price_per_hour": 2400, "credits": 4800,
-                                             "balance": 10000, "enough": True})
+            return httpx.Response(200, json={"credits": 4800, "balance": 10000, "enough": True})
         if request.method == "POST":
             assert body(request) == {"model": "qwen3.8-27b", "max_hours": 2.0, "max_context": 8192, "grad_clip": False,
                                      "images": True}
@@ -496,7 +495,7 @@ def test_an_inference_run_serves_a_jobs_model_and_samples_through_its_own_path(m
         if request.url.path == "/v1/training/jobs/job_1":
             return httpx.Response(200, json={"id": "job_1", "model": "qwen3.8-27b"})
         if request.url.path == "/v1/inference/estimate":
-            return httpx.Response(200, json={"price_per_gpu_hour": 350, "gpus": 8, "price_per_hour": 2800, "credits": 2800,
+            return httpx.Response(200, json={"price_per_gpu_hour": 350, "gpus": 8, "price_per_hour": 2800, "credits": 2800,   # an older server
                                              "balance": 10000, "enough": True})
         if request.url.path == "/v1/inference/inf_1/nextron/v1/sample":
             return httpx.Response(200, json={"batch": "b1", "prompts": 1})
@@ -512,7 +511,9 @@ def test_an_inference_run_serves_a_jobs_model_and_samples_through_its_own_path(m
     with pytest.raises(SystemExit) as stopped:   # without --yes: the price only
         main(["inference", "start", "--job", "job_1", "--max-hours", "1"])
     assert stopped.value.code == 3
-    assert json.loads(capsys.readouterr().out)["price"] == "per 1M tokens: input $0.30, cached input $0.06, output $1.50"
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["price"] == "per 1M tokens: input $0.30, cached input $0.06, output $1.50"
+    assert printed["estimate"] == {"credits": 2800, "balance": 10000, "enough": True}   # the hold, no price per GPU-hour
     run = client.inference.start(job_id="job_1", max_hours=1)
     assert (run.id, run.params["job_id"]) == ("inf_1", "job_1") and ("POST", "/v1/inference") in seen
     with pytest.raises(SystemExit):

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0rc55
+
+- `rl start` and `inference start` without `--yes` print the token prices and the hold (`credits`, `balance`, `enough`):
+  no price per GPU-hour. `RLEstimate` has `token_prices`; `price_per_gpu_hour`, `gpus` and `price_per_hour` are gone from
+  it, from a model's methods and from a run.
+
 ## 0.1.0rc54
 
 - Guide: an RL or inference run is billed by its tokens in every page (some still said by time); what a

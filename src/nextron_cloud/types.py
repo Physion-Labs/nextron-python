@@ -47,7 +47,6 @@ class ModelMethod(_Model):
     max_seq_len: int  # the longest sample a job of this method trains
     layouts: list[str]  # the GPU setups it trains on, in the order `layout="auto"` tries them
     price_per_mtok: int | None = None  # US cents per million tokens trained; None: not charged
-    price_per_gpu_hour: int | None = None  # interactive and inference: what a run holds per GPU-hour, US cents
     # grpo (RFT), interactive (Serverless RL) and inference: US cents per million tokens by kind: prefill (prompt
     # tokens read), cached_prefill (prompt tokens read before), sample (generated), train; None: not billed by tokens
     token_prices: dict[str, int] | None = None
@@ -168,10 +167,8 @@ class RLRun(_Model):
     billable_seconds: int = 0  # ready until it began to close, or to now
     close_requested: bool = False
     checkpoint: dict[str, Any] | None = None  # the trained model, once the run has stopped
-    price_per_hour: int | None = None  # US cents an hour its hold was taken at
     token_prices: dict[str, int] | None = None  # US cents per million tokens by kind: what the run pays for its usage
     usage: dict[str, int] | None = None  # its tokens so far by kind (prefill, cached_prefill, sample, train); None: none counted yet
-    gpus: int | None = None
     error: str | None = None
     name: str | None = None
     tags: list[str] = []
@@ -293,12 +290,10 @@ class RLRollouts(_Model):
 
 
 class RLEstimate(_Model):
-    price_per_gpu_hour: int | None  # US cents; None: the model has no Serverless RL yet
-    gpus: int | None  # the GPUs of an RL run of this model
-    price_per_hour: int | None  # price_per_gpu_hour x gpus
-    credits: int | None  # US cents held at start for max_hours; the run pays for its tokens and the rest is returned
+    credits: int | None  # US cents held at start for max_hours; the run pays for its tokens and the rest is returned. None: the model has no such runs
     balance: int
     enough: bool
+    token_prices: dict[str, int] | None = None  # US cents per million tokens by kind: what the run will pay
 
 
 class Event(_Model):

@@ -78,7 +78,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 
 | call | does |
 |---|---|
-| `rl.estimate(model, max_hours)` | `RLEstimate`: `credits` (held for `max_hours`; the run pays for its tokens and the rest is returned), `price_per_hour` the hold is taken at, `balance`, `enough`; US cents |
+| `rl.estimate(model, max_hours)` | `RLEstimate`: `credits` (held for `max_hours`; the run pays for its tokens and the rest is returned), `balance`, `enough`, `token_prices`; US cents |
 | `rl.start(model, max_hours, max_context=None, max_grad_norm=None, grad_clip=None, idle_timeout=None, images=False, video_fps=None, video_max_frames=None, video_frame_tokens=None, from_job=None, name=None, tags=None)` | `RLRun` in `queued`; 422 for a model without Serverless RL. Video settings: media.md |
 | `rl.connect(id, log_dir=None, log_groups=4)` | `LiveRun` on a ready run (context manager; keeps the run alive while open). `log_dir`: `metrics.jsonl` and `rollouts.jsonl` (the first `log_groups` groups of every step) are written there |
 | `live.sample(prompts, n=1, max_tokens=None, temperature=1.0, top_p=1.0, top_k=-1, stop=None, timeout=None)` | `SampleBatch`: `batch[i][j]` is a `Sample` (`id`, `text`, `finish_reason`, `tokens`); `generate_seconds`, `seconds`. `prompts` is a list, also for one prompt; a prompt is a string, a list of messages, or `{"messages", "tools"}` / `{"tokens"}`. `n` above 1 needs a `temperature` above 0 |

@@ -166,12 +166,17 @@ def _token_price(client: NexTron, model: str, method: str) -> str:
     return "per 1M tokens: " + ", ".join(shown)
 
 
+def _hold(estimate: Any) -> dict[str, Any]:
+    """What a run's start holds, for a person: the credits for max_hours, the balance, and whether it is enough."""
+    return {"credits": estimate.credits, "balance": estimate.balance, "enough": estimate.enough}
+
+
 def _rl_start(client: NexTron, args: argparse.Namespace) -> Any:
     if not args.yes:
         estimate = client.rl.estimate(model=args.model, max_hours=args.max_hours)
-        if estimate.price_per_gpu_hour is None:   # no price: the model has no RL runs
+        if estimate.credits is None:   # nothing to hold: the model has no RL runs
             raise SystemExit(f"{args.model} has no Serverless RL; `nextron-cloud models` lists each model's methods")
-        _print({"price": _token_price(client, args.model, "interactive"), "estimate": estimate.model_dump(mode="json"), "created": False,
+        _print({"price": _token_price(client, args.model, "interactive"), "estimate": _hold(estimate), "created": False,
                 "next": "show the cost to the owner; rerun with --yes to start the RL run"})
         sys.exit(3)
     return client.rl.start(model=args.model, max_hours=args.max_hours, max_context=args.max_context,
@@ -203,11 +208,11 @@ def _rl_env(client: NexTron, args: argparse.Namespace) -> None:
 def _inference_start(client: NexTron, args: argparse.Namespace) -> Any:
     if not args.yes:
         estimate = client.inference.estimate(job_id=args.job, model=args.model, max_hours=args.max_hours)
-        if estimate.price_per_gpu_hour is None:   # no price: the model has no inference runs
+        if estimate.credits is None:   # nothing to hold: the model has no inference runs
             served = args.model or f"the model of {args.job}"
             raise SystemExit(f"{served} has no inference; `nextron-cloud models` lists each model's methods")
         model = args.model or client._get(f"/v1/training/jobs/{args.job}")["model"]
-        _print({"price": _token_price(client, model, "inference"), "estimate": estimate.model_dump(mode="json"), "created": False,
+        _print({"price": _token_price(client, model, "inference"), "estimate": _hold(estimate), "created": False,
                 "next": "show the cost to the owner; rerun with --yes to start the inference run"})
         sys.exit(3)
     return client.inference.start(images=args.images, job_id=args.job, model=args.model, max_hours=args.max_hours,
