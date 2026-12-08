@@ -90,8 +90,7 @@ job = client.jobs.create(model="qwen3.8-27b", dataset_id=dataset.id, params={"fr
   A LoRA adapter, a quantized model or one with added tokens is refused, and the error names the tensors that
   differ. Merge an adapter into the base weights first.
 - Only the weights are sent. Config, tokenizer and chat template stay the base model's.
-- For the models that list `from_job` (`nextron-cloud models`), and opened organisation by organisation: a 403 means
-  yours is not open yet.
+- For the models that list `from_job` (`nextron-cloud models`).
 - A checkpoint is kept 30 days after its upload, five at a time, at no charge: `nextron-cloud checkpoints list`,
   `checkpoints delete ckpt_...`.
 - An inference run does not serve an uploaded checkpoint; it serves a job that trained from one.

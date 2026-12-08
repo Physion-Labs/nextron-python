@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0rc58
+
+- Guide: uploading a checkpoint to train from is open to every organisation; an RFT job's estimate holds the most it
+  could use at the model's token prices (no separate RFT price).
+
 ## 0.1.0rc57
 
 - Guide: images and videos are open to every organisation (they were opened one by one).
