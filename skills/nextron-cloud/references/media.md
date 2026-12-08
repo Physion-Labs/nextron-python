@@ -9,11 +9,7 @@
 
 They train with SFT (full or LoRA) and RFT, and go in Serverless RL prompts (serverless-rl.md). Not yet: DPO. A job
 whose training set has images takes a validation set with images and videos too; none of its samples may be longer than
-the job trains. Images and videos are opened organisation by organisation, each on its own. `nextron-cloud models`
-lists `image` / `video` in a model's `input` only where they are open to yours:
-
-- images not open: `datasets upload` answers 403;
-- videos not open: the dataset ends `invalid` with "videos are not open to this organisation yet".
+the job trains. `nextron-cloud models` lists `image` / `video` in the `input` of the models that take them.
 
 ## The format
 

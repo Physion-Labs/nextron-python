@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0rc57
+
+- Guide: images and videos are open to every organisation (they were opened one by one).
+
 ## 0.1.0rc56
 
 - A run is `queued` until it has its GPUs, and `waiting_for` says why it waits: `your_runs` (your organisation's own

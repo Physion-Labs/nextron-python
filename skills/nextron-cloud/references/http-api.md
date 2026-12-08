@@ -31,7 +31,7 @@ inference.md.
 | `GET /v1/billing/ledger` | every balance change (top-ups, grants, charges). Console session only, as above |
 
 `GET /v1/models` returns, per model: `id`, `name`, `maker`, `params`, `active_params`, `architecture`, `input` (`text`,
-and `image` / `video` where they are open to your organisation), `tools` (whether it trains on tool calls), `batch_size` (whether `params.batch_size` is taken),
+and `image` / `video` on the models that take them), `tools` (whether it trains on tool calls), `batch_size` (whether `params.batch_size` is taken),
 `validation_set`, `layouts` (`{id: {gpus, tokens_per_s_per_gpu, available, queued}}`) and `methods`:
 
 | method | fields |
