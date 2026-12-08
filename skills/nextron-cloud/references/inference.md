@@ -7,6 +7,10 @@ generated tokens, at the model's `token_prices` (`inference start` without `--ye
 names its cached prompt tokens); loading the model and idle time are not billed. A run stops itself after `--max-hours`, or
 after `--idle-timeout` seconds without a request (default 1800).
 
+An organisation has two inference runs at once: a third stays `queued` until one of them stops. A queued run's
+`waiting_for` says what it waits for: `your_runs` (your organisation's own jobs and runs hold all it may use at once)
+or `capacity` (no GPUs are free yet). `starting` means its GPUs are taken and the model loads.
+
 A run can also serve a base model with no training job, to measure it on your evaluation set before training: start
 it with `--model` (a model whose `methods` list `inference`) instead of `--job`.
 
@@ -14,7 +18,7 @@ it with `--model` (a model whose `methods` list `inference`) instead of `--job`.
 nextron-cloud inference start --job job_... --max-hours 1          # the price only (exit code 3)
 nextron-cloud inference start --job job_... --max-hours 1 --yes    # prints the run: inf_...
 nextron-cloud inference start --model qwen3.8-27b --max-hours 1 --yes   # or a base model
-nextron-cloud inference wait inf_...                               # until the model is loaded, about 8 minutes
+nextron-cloud inference wait inf_...                               # until the model is loaded, 3 to 5 minutes
 nextron-cloud inference url inf_...                                # the base URL for an OpenAI client
 nextron-cloud inference stop inf_... --wait                        # always, when you are done
 ```

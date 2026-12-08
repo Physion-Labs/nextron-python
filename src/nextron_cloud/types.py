@@ -164,6 +164,7 @@ class RLRun(_Model):
     created: float
     updated: float
     ready: float | None = None  # when its model was loaded: billing starts here
+    waiting_for: str | None = None  # while queued: "your_runs" (the organisation's own jobs and runs hold all it may use at once) or "capacity"
     billable_seconds: int = 0  # ready until it began to close, or to now
     close_requested: bool = False
     checkpoint: dict[str, Any] | None = None  # the trained model, once the run has stopped

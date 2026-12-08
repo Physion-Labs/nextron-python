@@ -149,7 +149,7 @@ Per step, from your loop: Adam's `learning_rate`, `beta1`, `beta2`, `eps`, `weig
 
 ## States and the trained model
 
-`queued` -> `starting` (the model loads, 6-8 minutes, about 12 on `qwen4-35b-a3b`; not billed) -> `ready` -> `closing` -> `closed`, or
+`queued` (no GPUs yet; `waiting_for` says why: `your_runs` or `capacity`) -> `starting` (the model loads, 6-8 minutes, about 12 on `qwen4-35b-a3b`; not billed) -> `ready` -> `closing` -> `closed`, or
 `failed`. `rl get` shows `usage`, its tokens so far by kind. A failed run is not charged.
 
 Two kinds of id appear: `rl_...` is the RL run, for every `nextron-cloud` command. The `tinker` SDK prints its own

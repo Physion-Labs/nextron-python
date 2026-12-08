@@ -44,7 +44,7 @@ class Inference:
 
     def wait(self, run_id: str, *, timeout: float | None = None, poll_interval: float = 15,
              on_poll: Callable[[InferenceRun], None] | None = None) -> InferenceRun:
-        """Wait until the model is loaded (about 8 minutes). NexTronError if the run ended instead."""
+        """Wait until the model is loaded (3 to 5 minutes). NexTronError if the run ended instead."""
         def get() -> InferenceRun:
             run = self.get(run_id)
             if on_poll:

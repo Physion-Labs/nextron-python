@@ -227,7 +227,9 @@ def _inference_wait(client: NexTron, args: argparse.Namespace) -> Any:
         elapsed = time.monotonic() - started
         if elapsed - shown[0] >= 60:
             shown[0] = elapsed
-            print(f"{run.state}, {elapsed:.0f} s (loading the model takes about 8 minutes)", file=sys.stderr, flush=True)
+            waiting = {"capacity": "waiting for free GPUs", "your_runs": "waiting for one of your jobs or runs to end"}
+            note = waiting.get(run.waiting_for, "loading the model takes 3 to 5 minutes")
+            print(f"{run.state}, {elapsed:.0f} s ({note})", file=sys.stderr, flush=True)
     return client.inference.wait(args.run_id, timeout=args.timeout, on_poll=progress)
 
 
@@ -435,7 +437,7 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("--images", action="store_true", help="allow uploaded media in prompts")
     cmd.set_defaults(run=_inference_start)
     inference.add_parser("list").set_defaults(run=lambda c, a: c.inference.list())
-    cmd = inference.add_parser("wait", help="until the model is loaded, about 8 minutes: progress on stderr, then the run")
+    cmd = inference.add_parser("wait", help="until the model is loaded, 3 to 5 minutes: progress on stderr, then the run")
     cmd.add_argument("run_id")
     cmd.add_argument("--timeout", type=float, help="give up after this many seconds (the run goes on)")
     cmd.set_defaults(run=_inference_wait)

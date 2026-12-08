@@ -160,8 +160,8 @@ A dataset under one step's tokens (see above; for example a few thousand short s
 | `qwen4-35b-a3b` | 3 min | 1-2 min | 6 min or more | 114 GB |
 | `mimo-311b`, `glm-5.3-flash`, `minimax-m3.1-flash`, `deepseek-v4.1-flash` | 4-5 min | 9-13 min | 35-60 min | 600 GB+ |
 
-  Plus the wait in the queue when no GPU setup is free (`models()` shows `available` and `queued`). Uploads from one
-  cluster go one at a time, so an upload can wait behind other jobs'. The first step is slow (kernels compile); the
+  Plus the wait in the queue when no GPU setup is free (`models()` shows `available` and `queued`). A full model's
+  upload can wait behind other jobs' uploads; an adapter's does not. The first step is slow (kernels compile); the
   steps after it show the real speed.
 
 ## Running experiments

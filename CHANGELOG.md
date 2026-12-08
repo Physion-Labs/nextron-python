@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0rc56
+
+- A run is `queued` until it has its GPUs, and `waiting_for` says why it waits: `your_runs` (your organisation's own
+  jobs and runs hold all it may use at once) or `capacity`. `inference wait` prints it.
+- `image_tokens` (512, 1024 or 2048) on a full or LoRA job of the Qwen models: the most tokens an image takes. An
+  uploaded image is stored at up to 2.1 million pixels (was 1.6), so a 1920 x 1080 screenshot keeps its size.
+- Guide: an inference run's model loads in 3 to 5 minutes (was about 8); an organisation has two inference runs at
+  once; an adapter's upload does not wait behind other jobs' uploads.
+
 ## 0.1.0rc55
 
 - `rl start` and `inference start` without `--yes` print the token prices and the hold (`credits`, `balance`, `enough`):

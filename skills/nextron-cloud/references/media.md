@@ -61,12 +61,32 @@ nextron-cloud jobs create --model qwen3.8-27b --dataset ds_... --param video_fps
 
 ## What training reads
 
-- Images: 8-bit RGB, transparency on white, turned as their EXIF says, scaled down only above 1.6 million pixels.
+- Images: 8-bit RGB, transparency on white, turned as their EXIF says, scaled down only above 2.1 million pixels
+  (a 1920 x 1080 screenshot keeps its size). Training then reads each at up to the job's `image_tokens` (below).
 - Videos: re-encoded as H.264 at up to 16 frames a second and up to 1280 x 720; the audio is dropped. Training then
   samples frames from each, by the job's video settings (below).
 - A sample with images or videos is never cut: a job is refused if the longest one is over `max_seq_len`. It must also
   fit one GPU's row (the method's `max_tokens_per_gpu`: 128K or 64K by model), also on a long-context id.
   Text samples beside it may be longer.
+
+## Image tokens
+
+A Qwen model reads an image at one token per 32 x 32 pixels, up to `image_tokens` an image: 512 by default (a 16:9
+screenshot is read at about 960 x 544). A full or LoRA job on `qwen4-35b-a3b`, `qwen3.8-27b`, `qwen3.6-35b-a3b`,
+`qwen3.5-35b-a3b-base`, `qwen3.5-9b`, `qwen3.5-9b-base` or `qwen3.5-4b` can raise it:
+
+```bash
+nextron-cloud jobs create --model qwen4-35b-a3b --dataset ds_... --param image_tokens=2048
+```
+
+| `image_tokens` | a 1920 x 1080 image | a 1280 x 720 image |
+|---|---|---|
+| 512 (default) | 482 tokens | 482 |
+| 1024 | 1,010 | 882 |
+| 2048 | 2,042 (its full size) | 882 (its full size) |
+
+Small text and small targets (screenshots, documents) need it; it costs the tokens it adds. An image smaller than the
+setting takes what its own size needs. Not on DPO, RFT or RL runs.
 
 ## Video settings
 
@@ -98,7 +118,7 @@ settings; the estimate counts them at the job's.
 
 | | tokens |
 |---|---|
-| an image, Qwen models | up to 514 (one per 32 x 32 pixels, so a small image costs less) |
+| an image, Qwen models | up to 514 at the default `image_tokens`, up to 2,050 at 2048 (one per 32 x 32 pixels, so a small image costs less) |
 | an image, `gemma-4-26b-a4b` | about 260-282, whatever its size |
 | a 720p video of 30 s, Qwen defaults (40 frames, 512) | about 9,800 |
 | the same at `video_fps=2`, `video_max_frames=120`, `video_frame_tokens=900` | about 53,000 |
