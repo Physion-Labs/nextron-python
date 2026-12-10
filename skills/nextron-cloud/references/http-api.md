@@ -145,7 +145,7 @@ refused with the reason.
 | call | does |
 |---|---|
 | `POST /v1/training/sessions/estimate` `{"model", "max_hours"}` | `credits` held for `max_hours` (returned when the run stops; it pays for its tokens), `balance`, `enough` |
-| `POST /v1/training/sessions` | starts a run: `model`, `max_hours` (required), `max_context` (2,048-16,384), `max_grad_norm`, `grad_clip`, `idle_timeout` (60-14,400 s), `images`, `video_fps` / `video_max_frames` / `video_frame_tokens`, `name`, `tags` |
+| `POST /v1/training/sessions` | starts a run: `model`, `max_hours` (required), `max_context` (2,048 to `max_seq_len` of the model's `interactive` method; 16,384 if unset), `max_grad_norm`, `grad_clip`, `idle_timeout` (60-14,400 s), `images`, `video_fps` / `video_max_frames` / `video_frame_tokens`, `name`, `tags` |
 | `GET /v1/training/sessions`, `GET /v1/training/sessions/{id}` | `id`, `state` (`queued`, `starting`, `ready`, `closing`, `closed`, `failed`), `model`, `params`, `ready`, `token_prices`, `usage` (its tokens so far by kind), `close_requested`, `checkpoint`, `error`, `images` |
 | `POST /v1/training/sessions/{id}/close` | the run stops; the model is saved if it trained a step |
 | `POST /v1/training/sessions/{id}/images` `{"dataset_id"}` | gives a run started with `images` a dataset's images and videos (named `sha256:<hex>` in prompts) |

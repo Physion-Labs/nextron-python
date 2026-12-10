@@ -29,8 +29,10 @@ nextron-cloud rl stop rl_... --wait                                        # sto
 
 An RL run is billed by its tokens, at four prices per million (`token_prices` of the model's `interactive` method, US
 cents; `rl start` without `--yes` prints them): `prefill` for the prompt tokens a sample reads, `cached_prefill` for
-those it had read before (a fifth of `prefill`; runs of `qwen3.8-27b` and `qwen4-35b-a3b` read every prompt in full and count none), `sample` for the tokens it generates, `train` for the tokens a
-training step trains (a forward pass that only scores counts as `train`). Starting holds `credits` for `--max-hours`;
+those it had read before (a fifth of `prefill`), `sample` for the tokens it generates, `train` for the tokens a
+training step trains (a forward pass that only scores counts as `train`). A loop that sends the conversation so far
+every turn has most of its prompt tokens counted as `cached_prefill`: 75-90% in three agent runs of `qwen3.8-27b`
+(2026-12-09). Runs of `qwen4-35b-a3b` read every prompt in full and count none. Starting holds `credits` for `--max-hours`;
 when the run stops, the hold is returned and its tokens are charged. `rl.get(id).usage` is its tokens so far by kind.
 Loading the model and idle time are not billed.
 
@@ -138,7 +140,7 @@ recipes (`nextron-cookbook run math`), measured results and the full compatibili
 |---|---|---|
 | `--model` | | the model to load |
 | `--max-hours` | required | stops itself after this long; credits for it are held at the start |
-| `--max-context` | 16384 | tokens: a prompt with its reply, and a training sequence. Smaller leaves more memory for parallel sampling |
+| `--max-context` | 16384 | tokens: a prompt with its reply, and a training sequence; at most the model's ([Long context](#long-context)). Smaller leaves more memory for parallel sampling |
 | `--max-grad-norm` | 1.0 | gradient clipping for every optimizer step |
 | `--no-grad-clip` | clipping on | no gradient clipping (`grad_clip=False`). The optimizer then runs beside the backward pass and a step is about 2 s shorter; clipping is a guard against the rare very large gradient, so keep it on unless your runs are stable |
 | `--idle-timeout` | 1800 | seconds without a sample or a step before it stops |
@@ -146,6 +148,40 @@ recipes (`nextron-cookbook run math`), measured results and the full compatibili
 
 Per step, from your loop: Adam's `learning_rate`, `beta1`, `beta2`, `eps`, `weight_decay` and the loss
 (`importance_sampling`, `ppo`, `cispo` with their clip thresholds; through Tinker's API also `cross_entropy`).
+
+### Long context
+
+Multi-turn agents need it: a coding agent with tools fills 16K in 7-28 turns. A model's limit is `max_seq_len` of
+its `interactive` method in `nextron-cloud models`:
+
+| model | `--max-context` up to | one GPU a sequence up to |
+|---|---|---|
+| `qwen3.8-27b` | 262,144 | 65,536 |
+| `gemma-4-26b-a4b` | 262,144 | 131,072 |
+| `muse-glimmer-30b` | 131,072 | 65,536 |
+| `qwen4-35b-a3b` | 1,048,576 | 131,072 |
+
+```bash
+nextron-cloud rl start --model qwen3.8-27b --max-hours 4 --max-context 131072 --yes
+```
+
+`max_context` is fixed for the run and decides how every step trains, so ask for the length you need, not the most:
+
+- up to the one-GPU length of the table, a sequence trains on one GPU, as at 16K;
+- above that, every step of the run splits its sequences over 2, 4 or 8 GPUs. The run's first training step compiles
+  (2-6 minutes), and the run takes no images or videos: `--images` with such a length is refused.
+
+Measured on 8 H100 at each model's longest context (2026-12-09 and 12-10):
+
+| | `qwen3.8-27b` 262K | `gemma-4-26b-a4b` 262K | `muse-glimmer-30b` 131K | `qwen4-35b-a3b` 1M |
+|---|---|---|---|---|
+| sampling one reply to a full-length prompt | 17 s | 13 s | 11 s | 71 s |
+| the first training step (one full-length sequence) | 378 s | 371 s | 136 s | 150 s |
+| a later step, on full-length sequences | 123 s (4) | 74 s (4) | 97 s (8) | 103 s (2) |
+| `forward` on a full-length sequence (Tinker's API) | 17 s | 20 s | 11 s | 108 s |
+
+At 65,536 on `qwen3.8-27b`: 16 samples of 65K at once in 30 s, training them 83 s. On `qwen4-35b-a3b` at 524,288:
+one 524K prompt samples in 28 s, two such sequences train in 53 s.
 
 ## States and the trained model
 

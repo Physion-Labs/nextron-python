@@ -389,7 +389,7 @@ def _parser() -> argparse.ArgumentParser:
     cmd = rl.add_parser("start", help="price for --max-hours, then start with --yes")
     cmd.add_argument("--model", required=True)
     cmd.add_argument("--max-hours", type=_positive(float), required=True, help="the run stops itself after this long")
-    cmd.add_argument("--max-context", type=_positive(int), help="tokens: a prompt with its reply, and a training sequence (default 16384)")
+    cmd.add_argument("--max-context", type=_positive(int), help="tokens: a prompt with its reply, and a training sequence (default 16384; at most the model's interactive max_seq_len in `models`)")
     cmd.add_argument("--max-grad-norm", type=_positive(float), help="gradient clipping for every step (default 1.0)")
     cmd.add_argument("--no-grad-clip", action="store_true", help="no gradient clipping: a step is about 2 s shorter")
     cmd.add_argument("--idle-timeout", type=_positive(int), help="seconds without a sample or a step before it stops (default 1800)")

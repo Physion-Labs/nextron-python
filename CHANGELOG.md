@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0rc59
+
+- Guide and `rl start --help`: an RL run takes `--max-context` up to 262,144 on `qwen3.8-27b` and `gemma-4-26b-a4b`,
+  131,072 on `muse-glimmer-30b` and 1,048,576 on `qwen4-35b-a3b` (a model's limit is `max_seq_len` of its `interactive`
+  method), with what a long run costs in time; a multi-turn run of
+  `qwen3.8-27b` has its repeated prompt tokens counted as `cached_prefill`.
+
 ## 0.1.0rc58
 
 - Guide: uploading a checkpoint to train from is open to every organisation; an RFT job's estimate holds the most it
