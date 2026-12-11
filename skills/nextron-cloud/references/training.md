@@ -91,9 +91,12 @@ All optional; the server fills the rest from a tested recipe for the model.
 | `adam_beta1`, `adam_beta2`, `adam_epsilon` | the model's (0.9, 0.999, 1e-8 unless it sets them) | betas 0 to < 1, epsilon up to 1e-3 |
 | `tokens_per_gpu` | the model's `max_tokens_per_gpu` | each GPU's packed row a micro-step: 8,192 up to `max_tokens_per_gpu`, and at least the dataset's longest sample. Not with `batch_size` |
 | `gradient_accumulation_steps` | 1 | 1-64 micro-steps an optimizer step. Not with `batch_size` |
-| `lora_rank`, `lora_alpha`, `lora_dropout` | 32, 64, the model's | LoRA only: rank 1-128, alpha 1-512, dropout 0-0.5 |
+| `lora_rank`, `lora_alpha`, `lora_dropout` | 32, 64, the model's | LoRA only: rank 1-512, alpha 1-2048, dropout 0-0.5 |
 | `lora_save` | the model's (`methods["lora"].lora_save`) | LoRA only: `adapter` (peft adapters alone) or `merged` (the full model); see Methods |
-| `freeze_aligner` | true | `false` also trains the projector between the vision tower and the language model (in full, also beside LoRA adapters; the vision tower stays frozen). On the models that train on images, `full` and `lora` |
+| `train_vision` | false | LoRA only, on models that train on images: `true` adds LoRA adapters to the vision encoder's linear layers (the base vision weights stay frozen) |
+| `train_unembed`, `train_norm` | false | LoRA only: `true` also trains the embedding / `lm_head` weights (`train_unembed`) or layer-norm weights (`train_norm`) as full parameters alongside the LoRA adapters; saved in `adapter_model.safetensors` under `modules_to_save` |
+| `train_experts` | false | LoRA only, on MoE models: `true` adds packed per-expert LoRA adapters to the routed expert linear layers |
+| `freeze_aligner` | true | `false` also trains the projector between the vision tower and the language model (in full, also beside LoRA adapters; the vision tower stays frozen unless `train_vision` is `true`). On the models that train on images, `full` and `lora` |
 | `engine_debug_log` | false | also log the engine's setup details (kernels, memory layout, packing); for debugging |
 
 `wandb={"api_key": ..., "project": ..., "entity": ..., "run_name": ...}` also logs to the owner's Weights & Biases

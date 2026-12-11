@@ -130,6 +130,30 @@ def test_a_checkpoint_upload_sends_each_files_parts_and_raises_what_the_check_fo
         client.checkpoints.upload(tmp_path, model="qwen3.8-27b")
 
 
+def test_checkpoint_upload_includes_adapter_config_json_for_peft_adapters(make_client, tmp_path: Path):
+    (tmp_path / "adapter_config.json").write_text('{"peft_type":"LORA","r":8}')
+    (tmp_path / "adapter_model.safetensors").write_bytes(b"y" * 16)
+    (tmp_path / "tokenizer_config.json").write_text("{}")   # skipped
+    checkpoint = {"id": "ckpt_lora", "model": "qwen3.8-27b", "name": "lora", "state": "ready", "bytes": 42, "created": 1.0}
+    uploaded_files: list[str] = []
+
+    def handler(request):
+        if request.url.path == "/v1/checkpoints":
+            names = [f["name"] for f in body(request)["files"]]
+            assert names == ["adapter_config.json", "adapter_model.safetensors"]
+            return httpx.Response(201, json=checkpoint | {"state": "uploading", "part_bytes": 64})
+        if request.url.path.endswith("/parts"):
+            uploaded_files.append(body(request)["name"])
+            return httpx.Response(200, json={"urls": ["https://r2.test/1"]})
+        if request.url.host == "r2.test":
+            return httpx.Response(200)
+        return httpx.Response(200, json=checkpoint)
+
+    client = make_client(handler)
+    assert client.checkpoints.upload(tmp_path, model="qwen3.8-27b").id == "ckpt_lora"
+    assert uploaded_files == ["adapter_config.json", "adapter_model.safetensors"]
+
+
 def test_logs_follow_pages_until_the_job_ends(make_client):
     pages = [[{"seq": 1, "ts": 1.0, "line": "a"}, {"seq": 2, "ts": 1.0, "line": "b"}], [], [{"seq": 3, "ts": 2.0, "line": "c"}], [], [{"seq": 4, "ts": 3.0, "line": "d"}], []]
     states = ["running", "succeeded"]

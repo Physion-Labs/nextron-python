@@ -50,7 +50,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | `jobs.cancel(id)` | queued: cancelled now; running: stops soon, no checkpoint |
 | `jobs.resume(id)` | a new `Job` that goes on from the failed job's `resumable_step` with the same request |
 | `jobs.checkpoint(id)` | `Checkpoint`: `step`, `bytes`, `expires`, `files` (`name`, `bytes`, `sha256`, `url`) |
-| `checkpoints.upload(directory, model, name=None)` | sends the directory's `.safetensors` files; returns an `UploadedCheckpoint` in `ready` whose `id` is a `from_job`; `NexTronError` with the tensors that differ when the weights are not the model's |
+| `checkpoints.upload(directory, model, name=None)` | sends the directory's `.safetensors` files (plus `adapter_config.json` for a PEFT LoRA adapter); returns an `UploadedCheckpoint` in `ready` whose `id` is a `from_job`; `NexTronError` with the server's reasons when validation fails |
 | `checkpoints.list()`, `checkpoints.get(id)`, `checkpoints.delete(id)` | uploaded checkpoints: `state`, `bytes`, `expires` (30 days after upload) |
 | `jobs.download_checkpoint(id, dest, include=None)` | downloads into `dest` (only files matching the `include` globs), resumes partial files, checks each sha256; 409 while uploading |
 | `jobs.export(id, dest)` | the job record as a zip |

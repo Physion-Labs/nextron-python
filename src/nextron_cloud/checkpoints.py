@@ -33,12 +33,17 @@ class Checkpoints:
         self._client._request("DELETE", f"/v1/checkpoints/{checkpoint_id}")
 
     def upload(self, directory: str | os.PathLike[str], *, model: str, name: str | None = None) -> UploadedCheckpoint:
-        """Upload the weights of `model` in `directory`: its *.safetensors files, float32 or bfloat16, with the base
-        model's tensor names and shapes. Only the weights are sent; config and tokenizer stay the base model's.
-        Returns the checkpoint "ready"; NexTronError with the server's reasons when the files are not that model."""
-        files = sorted(Path(directory).glob("*.safetensors"))
+        """Upload weights of `model` in `directory`: either full-model *.safetensors files (float32 or bfloat16,
+        matching the base model's tensor names and shapes) or a PEFT LoRA adapter (`adapter_config.json` +
+        `adapter_model.safetensors`, float32/bfloat16/float16). Other config and tokenizer files are not sent.
+        Returns the checkpoint "ready"; NexTronError with the server's reasons when the files are not valid."""
+        root = Path(directory)
+        files = sorted(root.glob("*.safetensors"))
         if not files:
             raise NexTronError(f"no .safetensors files in {directory}")
+        adapter_cfg = root / "adapter_config.json"
+        if adapter_cfg.is_file():
+            files = [adapter_cfg, *files]
         body = {"model": model, "name": name or Path(directory).resolve().name,
                 "files": [{"name": f.name, "bytes": f.stat().st_size} for f in files]}
         created = self._client._post("/v1/checkpoints", body)

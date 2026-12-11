@@ -98,10 +98,14 @@ All optional. "Model's" means the model's template: `GET /v1/models` shows it un
 | `batch_size` | each GPU packs `max_tokens_per_gpu` tokens | samples a step (grpo: prompts a round, up to 256), multiple of 8 and of the GPUs, 8-8,192; where `batch_size` is true in `/v1/models` | full, lora, grpo |
 | `tokens_per_gpu` | model's (`max_tokens_per_gpu`) | each GPU's packed row a micro-step: 8,192 up to `max_tokens_per_gpu`, at least the dataset's longest sample; not with `batch_size` | full, lora, dpo (where `max_tokens_per_gpu` is set) |
 | `gradient_accumulation_steps` | 1 | 1-64 micro-steps an optimizer step; not with `batch_size` (which is split into micro-steps itself) | full, lora, dpo (as above) |
-| `lora_rank` | 32 | 1-128 | lora |
-| `lora_alpha` | 64 | 1-512 | lora |
+| `lora_rank` | 32 | 1-512 | lora |
+| `lora_alpha` | 64 | 1-2048 | lora |
 | `lora_dropout` | model's | 0-0.5 | lora |
 | `lora_save` | model's | `adapter` (peft adapters alone) or `merged` (the full model) | lora |
+| `train_vision` | false | `true` adds LoRA adapters to the vision encoder's linear layers; on models whose `input` lists `image` | lora |
+| `train_unembed` | false | `true` trains `embed_tokens` and `lm_head` as full parameters alongside LoRA (`modules_to_save`) | lora |
+| `train_norm` | false | `true` trains layer-norm weights as full parameters alongside LoRA (`modules_to_save`) | lora |
+| `train_experts` | false | `true` adds packed per-expert LoRA adapters to routed MoE experts; on MoE models | lora |
 | `freeze_aligner` | true | false also trains the projector between the vision tower and the language model, in full; on the models whose `input` lists `image` | full, lora |
 | `from_job` | | a finished training job or RL run of the same model, or an uploaded checkpoint (`ckpt_...`): start from its model (training.md) | all |
 | `resume_from` | | a failed job of yours with a `resumable_step`: go on from that step; every other field of the request must equal that job's (training.md) | full, lora |
@@ -132,7 +136,7 @@ refused with the reason.
 | `GET /v1/training/jobs/{id}/logs?cursor=&limit=` | `{lines: [{seq, ts, line}], next_cursor}`; pass `next_cursor` back as `cursor` |
 | `GET /v1/training/jobs/{id}/billing` | `billing` (`held`, `settled`, `released`, `not_metered`), `held_credits`, `charged_credits`, `price_per_mtok`, `tokens_charged`, `settled_at` |
 | `POST /v1/training/jobs/{id}/cancel` | queued: cancelled now; running: stops soon, no checkpoint; charged for the tokens trained |
-| `POST /v1/checkpoints` `{"model", "name", "files": [{"name", "bytes"}]}` | starts the upload of a model's weights (`.safetensors` files): `id`, `part_bytes`. 403 until open to the organisation |
+| `POST /v1/checkpoints` `{"model", "name", "files": [{"name", "bytes"}]}` | starts the upload of a model's weights (`.safetensors` files, plus `adapter_config.json` for a PEFT LoRA adapter): `id`, `part_bytes`. 403 until open to the organisation |
 | `POST /v1/checkpoints/{id}/parts` `{"name", "parts": [1, 2, ...]}` | `urls`: one to `PUT` each of those parts of the file to (`part_bytes` each, the last one shorter), good for 30 minutes |
 | `POST /v1/checkpoints/{id}/complete` | joins the parts and checks the tensors against the model: `state` `ready`, or `invalid` with `errors` |
 | `GET /v1/checkpoints[/{id}]`, `DELETE /v1/checkpoints/{id}` | uploaded checkpoints; one is kept 30 days after its upload (`expires`) |

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0rc61
+
+- `checkpoints.upload` now supports PEFT LoRA adapter directories (`adapter_config.json` + `adapter_model.safetensors`,
+  float32/bfloat16/float16) in addition to full-model weights.
+- Guide: LoRA `lora_rank` up to 512 (`lora_alpha` up to 2048), and new LoRA parameters `train_vision` (vision encoder
+  adapters on image models), `train_unembed` / `train_norm` (full-parameter `modules_to_save`), and `train_experts`
+  (packed per-expert adapters on MoE models).
+
 ## 0.1.0rc60
 
 - Serverless RL and RFT can train LoRA adapters instead of all weights: `rl.start(lora_rank=...)` and

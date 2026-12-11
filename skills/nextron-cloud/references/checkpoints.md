@@ -86,10 +86,14 @@ checkpoint = client.checkpoints.upload("./my-model", model="qwen3.8-27b")
 job = client.jobs.create(model="qwen3.8-27b", dataset_id=dataset.id, params={"from_job": checkpoint.id})
 ```
 
-- The weights must be the model's own: every tensor of the base model, same name and shape, in float32 or bfloat16.
-  A LoRA adapter, a quantized model or one with added tokens is refused, and the error names the tensors that
-  differ. Merge an adapter into the base weights first.
-- Only the weights are sent. Config, tokenizer and chat template stay the base model's.
+- **Full weights:** every tensor of the base model, same name and shape, in float32 or bfloat16. Quantized models or
+  models with added tokens are refused, and the error names the tensors that differ.
+- **PEFT LoRA adapter:** `adapter_config.json` (`peft_type: "LORA"`) and `adapter_model.safetensors` in float32,
+  bfloat16 or float16, with adapter shapes matching the base model's linear layers. When a job starts with
+  `from_job=ckpt_...`, the adapter is merged into the base weights before training begins, so you can continue with
+  either full-parameter training (`train_type: "full"`) or another LoRA run (`train_type: "lora"`).
+- Only the weights (and `adapter_config.json` for a LoRA adapter) are sent. Model config, tokenizer and chat template
+  stay the base model's.
 - For the models that list `from_job` (`nextron-cloud models`).
 - A checkpoint is kept 30 days after its upload, five at a time, at no charge: `nextron-cloud checkpoints list`,
   `checkpoints delete ckpt_...`.
