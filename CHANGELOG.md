@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0
+
+- First stable `0.1.0` release: install directly with `pip install nextron-cloud` or `uv pip install nextron-cloud`
+  (no `--prerelease=allow` / `--pre` required).
+- Includes all managed training (full, LoRA, DPO, RFT/GRPO), Serverless RL, inference, checkpoint upload/download
+  (full weights and PEFT LoRA adapters), CLI, and agent guide features from `0.1.0rc1`–`0.1.0rc61`.
+- Added LoRA fields (`lora_rank`, `lora_alpha`, `lora_dropout`, `lora_save`, `train_attn`, `train_mlp`, `train_vision`,
+  `train_unembed`, `train_norm`, `train_experts`, `freeze_aligner`) to the `TrainingParams` `TypedDict`.
+
 ## 0.1.0rc61
 
 - `checkpoints.upload` now supports PEFT LoRA adapter directories (`adapter_config.json` + `adapter_model.safetensors`,

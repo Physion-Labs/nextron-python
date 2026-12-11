@@ -39,7 +39,7 @@ e.g. `nextron-cloud guide data`; this page is `nextron-cloud guide`):
 ## Setup
 
 ```bash
-uv venv && uv pip install --prerelease=allow nextron-cloud   # in a uv project: uv add --prerelease=allow nextron-cloud
+uv venv && uv pip install nextron-cloud   # in a uv project: uv add nextron-cloud
 export NEXTRON_API_KEY="nk_live_..."
 uv run nextron-cloud me              # works = ready; prints the organisation and its balance in US cents
 ```

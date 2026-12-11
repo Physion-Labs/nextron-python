@@ -1,11 +1,9 @@
 # nextron-cloud
 
 [![ci](https://github.com/Physion-Labs/nextron-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Physion-Labs/nextron-python/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/nextron-cloud?include_prereleases)](https://pypi.org/project/nextron-cloud/)
+[![PyPI](https://img.shields.io/pypi/v/nextron-cloud)](https://pypi.org/project/nextron-cloud/)
 [![Python](https://img.shields.io/pypi/pyversions/nextron-cloud)](https://pypi.org/project/nextron-cloud/)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-
-> **Release candidate.** The API may still change before 0.1.0; install with `--prerelease=allow`.
 
 Python SDK and CLI for [NexCloud](https://nexcloud.physionlabs.ai), which trains open models in two modes and
 serves what it trained:
@@ -20,7 +18,7 @@ serves what it trained:
   SDK or any OpenAI client; see [inference.md](skills/nextron-cloud/references/inference.md).
 
 ```bash
-uv venv && uv pip install --prerelease=allow nextron-cloud   # or, in a uv project: uv add --prerelease=allow nextron-cloud
+uv venv && uv pip install nextron-cloud                        # or, in a uv project: uv add nextron-cloud
 export NEXTRON_API_KEY="nk_live_..."                           # API keys page on nexcloud.physionlabs.ai
 uv run nextron-cloud models                                    # what can be trained now, at what price
 ```
@@ -54,8 +52,8 @@ its GPUs (on example replies, on pairs of a preferred and a rejected reply, or w
 known answers) and leaves a checkpoint to download.
 
 Setup
-- Install the SDK with uv in this project: `uv venv && uv pip install --prerelease=allow nextron-cloud`
-  (in a uv project: `uv add --prerelease=allow nextron-cloud`). Run its commands with `uv run`, e.g.
+- Install the SDK with uv in this project: `uv venv && uv pip install nextron-cloud`
+  (in a uv project: `uv add nextron-cloud`). Run its commands with `uv run`, e.g.
   `uv run nextron-cloud guide`.
 - Source and docs: https://github.com/Physion-Labs/nextron-python
 - My API key is in the environment variable NEXTRON_API_KEY. Never print it or write it into a file.

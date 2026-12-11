@@ -181,7 +181,7 @@ nextron-cloud rl start --model qwen3.8-27b --max-hours 4 --max-context 131072 --
 - above that, every step of the run splits its sequences over 2, 4 or 8 GPUs. The run's first training step compiles
   (2-6 minutes), and the run takes no images or videos: `--images` with such a length is refused.
 
-Measured on 8 H100 at each model's longest context (2026-12-09 and 12-10):
+Measured at each model's longest context (2026-12-09 and 12-10):
 
 | | `qwen3.8-27b` 262K | `gemma-4-26b-a4b` 262K | `muse-glimmer-30b` 131K | `qwen4-35b-a3b` 1M |
 |---|---|---|---|---|

@@ -421,6 +421,19 @@ class TrainingParams(TypedDict, total=False):
     temperature: float
     # dpo only: how strongly the preference pulls away from the starting model
     beta: float
+    # lora only
+    lora_rank: int
+    lora_alpha: int
+    lora_dropout: float
+    lora_save: Literal["adapter", "merged"]
+    train_attn: bool
+    train_mlp: bool
+    train_vision: bool
+    train_unembed: bool
+    train_norm: bool
+    train_experts: bool
+    # image models: false trains the vision-language projector in full
+    freeze_aligner: bool
 
 
 class Wandb(TypedDict, total=False):

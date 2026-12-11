@@ -22,7 +22,7 @@ with their own price.
 ## Methods
 
 - **full**: every weight trained; FP32 master weights, gradients and AdamW states, BF16 compute.
-- **lora**: rank 32, alpha 64, on every linear layer of the language model (routed MoE experts excluded); base
+- **lora**: rank 32, alpha 64, on every linear layer of the language model (routed MoE experts excluded unless `train_experts` is `true`); base
   weights frozen. The checkpoint is the **adapters alone** (peft's layout) on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`
   and `kimi-k3.1-pro`; `lora_save: "merged"` saves the full model instead. On the other models it is the merged
   model (`lora_save: "adapter"` for the adapters). Inference runs and `from_job` take either: an adapters-only job is
