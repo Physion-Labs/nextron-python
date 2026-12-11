@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0rc60
+
+- Serverless RL and RFT can train LoRA adapters instead of all weights: `rl.start(lora_rank=...)` and
+  `rl start --lora-rank` (with `--lora-alpha`, `--lora-save`, `--no-train-attn`, `--no-train-mlp`); an RFT job takes
+  `--param lora_rank=...`.
+- An RL run's default `max_context` is 65,536 (16,384 with `--images`).
+- Guide: through Tinker's API an RL run takes an advantage or a weight per token, `loss_fn` `dro` and `gspo`, custom
+  losses that run in your process (`forward_backward_custom`), `grad_clip_norm` per step, a sampling `seed`, top-k
+  logprobs and `prompt_logprobs_last_n`.
+
 ## 0.1.0rc59
 
 - Guide and `rl start --help`: an RL run takes `--max-context` up to 262,144 on `qwen3.8-27b` and `gemma-4-26b-a4b`,

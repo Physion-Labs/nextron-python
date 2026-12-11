@@ -79,7 +79,8 @@ optional `metadata` (any JSON: test cases, a rubric); `row` is the sample's posi
 | `num_generations` | 8 | replies per prompt, 2-16 |
 | `max_completion_length` | 8192 | tokens a reply may have, at most the method's `max_completion_length`. A reply cut here usually scores 0: Qwen3.8-27B's math replies average ~3,500 tokens, and a short DAPO-Math run at 4096 scored ~0.3 against ~0.8 at 8192 |
 | `temperature` | 1.0 | sampling temperature of the replies |
-| `learning_rate` | 1e-6 | |
+| `learning_rate` | 1e-6 | 1e-5 with `lora_rank` |
+| `lora_rank` | all weights | train LoRA adapters of this rank instead of all weights (1-128). With it `lora_alpha` (64), `lora_save`, `train_attn`, `train_mlp` as for a LoRA job (training.md); no `lora_dropout`: the sampler has none |
 | `seed` | 42 | |
 
 `num_train_epochs`, `warmup_ratio`, `weight_decay`, `lr_scheduler_type`, `max_seq_len`, `val_dataset_id` and

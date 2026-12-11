@@ -140,14 +140,24 @@ recipes (`nextron-cookbook run math`), measured results and the full compatibili
 |---|---|---|
 | `--model` | | the model to load |
 | `--max-hours` | required | stops itself after this long; credits for it are held at the start |
-| `--max-context` | 16384 | tokens: a prompt with its reply, and a training sequence; at most the model's ([Long context](#long-context)). Smaller leaves more memory for parallel sampling |
+| `--max-context` | 65536 | tokens: a prompt with its reply, and a training sequence; at most the model's ([Long context](#long-context)). 16384 with `--images`. Smaller leaves more memory for parallel sampling |
 | `--max-grad-norm` | 1.0 | gradient clipping for every optimizer step |
 | `--no-grad-clip` | clipping on | no gradient clipping (`grad_clip=False`). The optimizer then runs beside the backward pass and a step is about 2 s shorter; clipping is a guard against the rare very large gradient, so keep it on unless your runs are stable |
 | `--idle-timeout` | 1800 | seconds without a sample or a step before it stops |
 | `--from-job` | the base model | a finished training job or RL run of the model (`job_...`, `rl_...`) or an uploaded checkpoint (`ckpt_...`): the run starts from the model it saved (training.md) |
+| `--lora-rank` | all weights | train LoRA adapters of this rank instead of all weights. With it: `--lora-alpha` (64), `--lora-save` (`adapter` or `merged`; default: the model's `lora_save` in `models`), `--no-train-attn`, `--no-train-mlp` (the LoRA params of training.md). With the `tinker` SDK, create the training client with the same `rank` |
+
+A LoRA run's learning rate: ten times what you would give all weights is the usual start (1e-5 where a full run takes
+1e-6). On `muse-glimmer-30b` stay there or lower: its answers degraded within four steps at 1e-4 in our check, and held at
+1e-5.
 
 Per step, from your loop: Adam's `learning_rate`, `beta1`, `beta2`, `eps`, `weight_decay` and the loss
-(`importance_sampling`, `ppo`, `cispo` with their clip thresholds; through Tinker's API also `cross_entropy`).
+(`importance_sampling`, `ppo`, `cispo` with their clip thresholds). Through Tinker's API also: `cross_entropy`, `dro`
+(`loss_fn_config={"beta": ...}`), `gspo`, a loss function of your own (`forward_backward_custom`; it runs in your
+process), an advantage or a weight per token, and `grad_clip_norm` (in a run that clips gradients; 0 keeps the run's
+`--max-grad-norm`). A custom-loss step first scores its sequences at the current weights: one more forward pass,
+billed as one; so does a `gspo` step in a run that splits sequences over GPUs ([long context](#long-context)) or
+with a `sequence_ratio_mask`.
 
 ### Long context
 
@@ -223,8 +233,9 @@ run's id works with the job commands: `nextron-cloud jobs wait-checkpoint rl_...
 
 ## What is not there yet
 
-Either way: sampling from earlier weights, named checkpoints during a run, LoRA, a second model in the same
-run, per-token advantages. Through `rl.connect`: supervised steps (`cross_entropy`) and scoring text without
-training; Tinker's API has both. Through Tinker's API: `loss_fn=stable_reinforce` (pass `importance_sampling` to
-cookbook recipes whose default it is), `kl_penalty_coef`, custom losses. Unsupported calls fail with a message that
-says so.
+Either way: sampling from earlier weights, named checkpoints during a run, a second model in the same
+run. Through `rl.connect`: supervised steps (`cross_entropy`), per-token advantages, a sampling seed, top-k logprobs
+and scoring text without training; Tinker's API has them. Through Tinker's API: `loss_fn=stable_reinforce` (pass
+`importance_sampling` to cookbook recipes whose default it is) and logprobs of tokens you name
+(`target_prompt_logprobs`; `topk_prompt_logprobs` gives a position's likeliest tokens). Unsupported calls fail with a
+message that says so.
