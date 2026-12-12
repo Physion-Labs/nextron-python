@@ -144,7 +144,7 @@ recipes (`nextron-cookbook run math`), measured results and the full compatibili
 | `--max-grad-norm` | 1.0 | gradient clipping for every optimizer step |
 | `--no-grad-clip` | clipping on | no gradient clipping (`grad_clip=False`). The optimizer then runs beside the backward pass and a step is about 2 s shorter; clipping is a guard against the rare very large gradient, so keep it on unless your runs are stable |
 | `--idle-timeout` | 1800 | seconds without a sample or a step before it stops |
-| `--from-job` | the base model | a finished training job or RL run of the model (`job_...`, `rl_...`) or an uploaded checkpoint (`ckpt_...`): the run starts from the model it saved (training.md) |
+| `--from-job` | the base model | a finished training job or RL run of the model (`job_...`, `rl_...`), what an RL run saved under a name (`rl_.../<name>`, [Saves during a run](#saves-during-a-run)) or an uploaded checkpoint (`ckpt_...`): the run starts from the model it saved (training.md) |
 | `--lora-rank` | all weights | train LoRA adapters of this rank instead of all weights. With it: `--lora-alpha` (64), `--lora-save` (`adapter` or `merged`; default: the model's `lora_save` in `models`), `--no-train-attn`, `--no-train-mlp` (the LoRA params of training.md). With the `tinker` SDK, create the training client with the same `rank` |
 
 A LoRA run's learning rate: ten times what you would give all weights is the usual start (1e-5 where a full run takes
@@ -198,8 +198,40 @@ one 524K prompt samples in 28 s, two such sequences train in 53 s.
 `queued` (no GPUs yet; `waiting_for` says why: `your_runs` or `capacity`) -> `starting` (the model loads, 6-8 minutes, about 12 on `qwen4-35b-a3b`; not billed) -> `ready` -> `closing` -> `closed`, or
 `failed`. `rl get` shows `usage`, its tokens so far by kind. A failed run is not charged.
 
-Two kinds of id appear: `rl_...` is the RL run, for every `nextron-cloud` command. The `tinker` SDK prints its own
-ids and paths (`nx-...`, `tinker://nx-.../weights/final`); they are not arguments to anything here.
+The `tinker` SDK's paths name the run by the same id: `tinker://rl_.../weights/<name>`.
+
+## Saves during a run
+
+The run saves its model once, when it stops. To keep the weights at other moments, save them under a name with the
+`tinker` SDK's `training_client.save_state("<name>")` between two steps: the call returns when they are written
+(about 30-45 seconds on `qwen3.8-27b`, 60-80 on `qwen4-35b-a3b`; a few seconds in a run that trains LoRA adapters,
+which also saves the optimizer's state), and the save is in storage a few minutes later.
+
+```bash
+nextron-cloud rl saves rl_...                          # name, step, state (uploading, ready), bytes, expires
+nextron-cloud rl saves                                 # every save you still keep, across runs
+nextron-cloud rl download-save rl_... best ./best      # the model is in ./best/model
+nextron-cloud rl keep-save rl_... best --ttl-seconds 86400
+nextron-cloud rl delete-save rl_... best
+nextron-cloud rl start --model qwen3.8-27b --max-hours 2 --from-job rl_.../best --yes
+```
+
+In Python: `client.rl.saves(run_id)`, `save`, `download_save`, `keep_save`, `delete_save`.
+
+- A save is kept 30 days after it was stored, or as long as `save_state(ttl_seconds=...)` or `keep-save` say when
+  that is less. Saving a name again needs `overwrite=True`.
+- A job or RL run starts from a save with `from_job="<run>/<name>"`, also while the run that saved it is still open.
+  A save cannot be deleted while such a job or run is open.
+- A run with `--lora-rank` started from a save of the same adapters (same rank, alpha and layers, saved as adapters)
+  trains those adapters on; its `params` then show `lora_continues`. Otherwise the saved model is the starting point
+  and new adapters, or all weights, are trained on it. The optimizer starts anew, except in a run that goes on
+  from the adapters and is started with `--with-optimizer`: it takes the save's optimizer state too, and its first
+  step continues the run that saved it.
+- `service_client.create_training_client_from_state("tinker://rl_.../weights/<name>")` works in a run that was
+  started from that save (`--from-job rl_.../<name>`), before it trains: a run loads weights when it starts.
+  `create_training_client_from_state_with_optimizer` works in a run started with `--with-optimizer`, and only there.
+- A sampling client on a saved path samples until the run trains its next step; after that it is refused, because
+  a run samples its current weights only.
 
 ### Prompts with images and videos
 
@@ -233,8 +265,7 @@ run's id works with the job commands: `nextron-cloud jobs wait-checkpoint rl_...
 
 ## What is not there yet
 
-Either way: sampling from earlier weights, named checkpoints during a run, a second model in the same
-run. Through `rl.connect`: supervised steps (`cross_entropy`), per-token advantages, a sampling seed, top-k logprobs
+Either way: sampling from earlier weights, a second model in the same run. Through `rl.connect`: supervised steps (`cross_entropy`), per-token advantages, a sampling seed, top-k logprobs
 and scoring text without training; Tinker's API has them. Through Tinker's API: `loss_fn=stable_reinforce` (pass
 `importance_sampling` to cookbook recipes whose default it is) and logprobs of tokens you name
 (`target_prompt_logprobs`; `topk_prompt_logprobs` gives a position's likeliest tokens). Unsupported calls fail with a

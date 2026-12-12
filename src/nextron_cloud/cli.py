@@ -185,7 +185,8 @@ def _rl_start(client: NexTron, args: argparse.Namespace) -> Any:
                            video_max_frames=args.video_max_frames, video_frame_tokens=args.video_frame_tokens,
                            from_job=args.from_job, lora_rank=args.lora_rank, lora_alpha=args.lora_alpha,
                            lora_save=args.lora_save, train_attn=False if args.no_train_attn else None,
-                           train_mlp=False if args.no_train_mlp else None, name=args.name, tags=args.tag)
+                           train_mlp=False if args.no_train_mlp else None, with_optimizer=args.with_optimizer,
+                           name=args.name, tags=args.tag)
 
 
 def _rl_wait(client: NexTron, args: argparse.Namespace) -> Any:
@@ -396,12 +397,15 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("--max-grad-norm", type=_positive(float), help="gradient clipping for every step (default 1.0)")
     cmd.add_argument("--no-grad-clip", action="store_true", help="no gradient clipping: a step is about 2 s shorter")
     cmd.add_argument("--idle-timeout", type=_positive(int), help="seconds without a sample or a step before it stops (default 1800)")
-    cmd.add_argument("--from-job", help="start from the model this finished training job or RL run saved (or an uploaded checkpoint), not the base model")
+    cmd.add_argument("--from-job", help="start from the model this finished training job or RL run saved, from <RL run>/<name> (what a run "
+                                        "saved under a name), or from an uploaded checkpoint, not the base model")
     cmd.add_argument("--lora-rank", type=_positive(int), help="train LoRA adapters of this rank instead of all weights")
     cmd.add_argument("--lora-alpha", type=_positive(int), help="with --lora-rank: LoRA's alpha (default 64)")
     cmd.add_argument("--lora-save", choices=("adapter", "merged"), help="with --lora-rank: save the adapters alone or folded into the model (default: the model's lora_save in `models`)")
     cmd.add_argument("--no-train-attn", action="store_true", help="with --lora-rank: no adapters on the attention layers")
     cmd.add_argument("--no-train-mlp", action="store_true", help="with --lora-rank: no adapters on the MLP layers")
+    cmd.add_argument("--with-optimizer", action="store_true",
+                     help="with --lora-rank and --from-job <run>/<name> (a save of the same adapters): the save's optimizer state too")
     cmd.add_argument("--images", action="store_true", help="prompts may hold images and videos (models whose input lists them)")
     cmd.add_argument("--video-fps", type=_positive(float), help="video frames sampled a second (Qwen: 1, 2, 4, 8, 16; default 4)")
     cmd.add_argument("--video-max-frames", type=_positive(int), help="frames a video at most (default 40 on Qwen, 32 on Gemma)")
@@ -418,6 +422,23 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("run_id")
     cmd.add_argument("--step", type=int, help="the training call; the latest without")
     cmd.set_defaults(run=lambda c, a: c.rl.rollouts(a.run_id, step=a.step))
+    cmd = rl.add_parser("saves", help="what a run saved under a name while it ran; without a run, every save you still keep")
+    cmd.add_argument("run_id", nargs="?")
+    cmd.set_defaults(run=lambda c, a: c.rl.saves(a.run_id))
+    cmd = rl.add_parser("download-save", help="download a save (the model is in model/), checking every file")
+    cmd.add_argument("run_id")
+    cmd.add_argument("name")
+    cmd.add_argument("dest")
+    cmd.set_defaults(run=lambda c, a: str(c.rl.download_save(a.run_id, a.name, a.dest)))
+    cmd = rl.add_parser("keep-save", help="how long a save is kept from now")
+    cmd.add_argument("run_id")
+    cmd.add_argument("name")
+    cmd.add_argument("--ttl-seconds", type=int, help="without it: as long as a save can be kept (30 days after it was stored)")
+    cmd.set_defaults(run=lambda c, a: c.rl.keep_save(a.run_id, a.name, ttl_seconds=a.ttl_seconds))
+    cmd = rl.add_parser("delete-save", help="delete a save for good")
+    cmd.add_argument("run_id")
+    cmd.add_argument("name")
+    cmd.set_defaults(run=lambda c, a: c.rl.delete_save(a.run_id, a.name))
     cmd = rl.add_parser("wait", help="until the model is loaded (6-12 minutes): progress on stderr, then the run")
     cmd.add_argument("run_id")
     cmd.add_argument("--timeout", type=float, help="give up after this many seconds (the run goes on)")
@@ -435,7 +456,7 @@ def _parser() -> argparse.ArgumentParser:
     inference = groups.add_parser("inference", help="serve a trained job's model, or a base model, on NexCloud's GPUs and call it").add_subparsers(dest="cmd", required=True)
     cmd = inference.add_parser("start", help="price for --max-hours, then start with --yes")
     served = cmd.add_mutually_exclusive_group(required=True)
-    served.add_argument("--job", help="a training job that succeeded in the last 7 days")
+    served.add_argument("--job", help="a training job or RL run that succeeded in the last 7 days, or <RL run>/<name>: what a run saved under a name")
     served.add_argument("--model", help="a base model, with no training job (`nextron-cloud models`: those with inference)")
     cmd.add_argument("--max-hours", type=_positive(float), required=True, help="the run stops itself after this long")
     cmd.add_argument("--idle-timeout", type=_positive(int), help="seconds without a request before it stops (default 1800)")

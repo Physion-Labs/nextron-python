@@ -29,7 +29,8 @@ class Inference:
 
     def start(self, *, job_id: str | None = None, model: str | None = None, max_hours: float, idle_timeout: int | None = None,
               name: str | None = None, tags: builtins.list[str] | None = None, images: bool = False) -> InferenceRun:
-        """Serve the model of `job_id` (a training job that succeeded), or the base model `model` (one whose `methods`
+        """Serve the model of `job_id` (a training job or RL run that succeeded, or `<RL run>/<name>`: what a run saved
+        under a name, `rl.saves`), or the base model `model` (one whose `methods`
         list `inference`); give one of the two. The run stops itself after `max_hours`, or after `idle_timeout` seconds
         without a request (1800)."""
         settings = {"job_id": job_id, "model": model, "images": images or None, "idle_timeout": idle_timeout, "name": name, "tags": tags}

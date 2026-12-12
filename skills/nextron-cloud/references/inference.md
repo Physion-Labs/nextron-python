@@ -1,8 +1,9 @@
 # Inference
 
-An inference run serves the model a training job saved, on the GPUs of the cluster that trained it: try a fine-tune
-right after training, and download it (checkpoints.md) only when it is good. A job's model stays there for 7 days
-after training. Billed by its tokens, like an RL run's sampling: prompt tokens read, cached prompt tokens and
+An inference run serves the model a training job or an RL run saved, on the GPUs of the cluster that trained it: try
+a fine-tune right after training, and download it (checkpoints.md) only when it is good. A job's model stays there for
+7 days after training. `--job rl_.../<name>` serves what an RL run saved under a name (serverless-rl.md, "Saves during
+a run"), also while that run is still open. Billed by its tokens, like an RL run's sampling: prompt tokens read, cached prompt tokens and
 generated tokens, at the model's `token_prices` (`inference start` without `--yes` prints them; an answer's `usage`
 names its cached prompt tokens); loading the model and idle time are not billed. A run stops itself after `--max-hours`, or
 after `--idle-timeout` seconds without a request (default 1800).

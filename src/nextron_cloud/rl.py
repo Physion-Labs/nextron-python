@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import builtins
+import os
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+import httpx
+
 from ._client import NexTronError, poll
+from .jobs import _download, _sha256
 from .live import LiveRun
-from .types import RLEstimate, RLRollouts, RLRun, RLStep
+from .types import RLEstimate, RLRollouts, RLRun, RLSave, RLStep
 
 if TYPE_CHECKING:
     from ._client import NexTron
@@ -31,7 +35,7 @@ class RL:
               video_fps: float | None = None, video_max_frames: int | None = None, video_frame_tokens: int | None = None,
               from_job: str | None = None, lora_rank: int | None = None, lora_alpha: int | None = None,
               lora_save: str | None = None, train_attn: bool | None = None, train_mlp: bool | None = None,
-              name: str | None = None, tags: builtins.list[str] | None = None) -> RLRun:
+              with_optimizer: bool = False, name: str | None = None, tags: builtins.list[str] | None = None) -> RLRun:
         """Queue an RL run. It stops itself after `max_hours`, or after `idle_timeout` seconds without a sample or a
         training step. `max_context` (tokens) bounds a prompt with its reply, and a training sequence. Gradients are
         clipped at `max_grad_norm` (1.0); `grad_clip=False` turns clipping off, which makes a step about 2 s shorter.
@@ -39,12 +43,13 @@ class RL:
         `video_fps`, `video_max_frames` and `video_frame_tokens` say (the model's defaults when unset; see the guide).
         With `from_job` it starts from the model that training job or RL run saved, or from an uploaded checkpoint, instead
         of the base model. With `lora_rank` it trains LoRA adapters of that rank instead of all weights; `lora_alpha`,
-        `lora_save`, `train_attn` and `train_mlp` are a LoRA job's params of those names."""
+        `lora_save`, `train_attn` and `train_mlp` are a LoRA job's params of those names. `with_optimizer`: a LoRA run
+        started from a save of the same adapters (`from_job="<run>/<name>"`) also takes that save's optimizer state."""
         settings = {"from_job": from_job, "max_context": max_context, "max_grad_norm": max_grad_norm, "grad_clip": grad_clip,
                     "idle_timeout": idle_timeout, "images": images or None, "video_fps": video_fps,
                     "video_max_frames": video_max_frames, "video_frame_tokens": video_frame_tokens, "lora_rank": lora_rank,
                     "lora_alpha": lora_alpha, "lora_save": lora_save, "train_attn": train_attn, "train_mlp": train_mlp,
-                    "name": name, "tags": tags}
+                    "with_optimizer": with_optimizer or None, "name": name, "tags": tags}
         body: dict[str, Any] = {"model": model, "max_hours": max_hours}
         body.update({key: value for key, value in settings.items() if value is not None})
         return RLRun.model_validate(self._client._post("/v1/training/sessions", body))
@@ -89,6 +94,43 @@ class RL:
         replies get worse is the model gaming the reward."""
         query = "" if step is None else f"?step={step}"
         return RLRollouts.model_validate(self._client._get(f"/v1/training/sessions/{run_id}/rollouts{query}"))
+
+    def saves(self, run_id: str | None = None) -> builtins.list[RLSave]:
+        """What the run saved under a name while it ran (`save_state` of the `tinker` SDK), oldest first; without a
+        run, every save your organisation still keeps, newest first. A save is kept 30 days unless `keep_save` or
+        `save_state`'s `ttl_seconds` set less, and a job or RL run starts from it with `from_job="<run_id>/<name>"`."""
+        path = f"/v1/training/sessions/{run_id}/saves" if run_id else "/v1/training/saves"
+        return [RLSave.model_validate(x) for x in self._client._get(path)]
+
+    def save(self, run_id: str, name: str) -> RLSave:
+        """One save with its files and 24-hour links."""
+        return RLSave.model_validate(self._client._get(f"/v1/training/sessions/{run_id}/saves/{name}"))
+
+    def download_save(self, run_id: str, name: str, dest: str | os.PathLike[str]) -> Path:
+        """Download the save into `dest` (the model is in `model/`) and check every file's sha256. A file already
+        complete is skipped, a partial one resumed."""
+        dest = Path(dest)
+        with httpx.Client(timeout=600, follow_redirects=True) as storage:
+            for f in self.save(run_id, name).files:
+                inside = PurePosixPath(f.name)
+                if inside.is_absolute() or ".." in inside.parts:
+                    raise NexTronError(f"refusing file name {f.name!r}: not a path inside the save")
+                path = dest / inside
+                path.parent.mkdir(parents=True, exist_ok=True)
+                _download(storage, f.url, path, f.bytes)
+                if _sha256(path) != f.sha256:
+                    path.unlink()
+                    raise IOError(f"{f.name}: sha256 does not match the save's; removed it, run again to download it anew")
+        return dest
+
+    def keep_save(self, run_id: str, name: str, *, ttl_seconds: int | None) -> RLSave:
+        """Keep the save `ttl_seconds` from now (30 days after it was stored at most); None: as long as that allows."""
+        answer = self._client._request("PUT", f"/v1/training/sessions/{run_id}/saves/{name}/ttl", json={"ttl_seconds": ttl_seconds})
+        return RLSave.model_validate(answer.json())
+
+    def delete_save(self, run_id: str, name: str) -> None:
+        """Delete the save for good. Refused while a job or RL run that starts from it is open."""
+        self._client._request("DELETE", f"/v1/training/sessions/{run_id}/saves/{name}")
 
     def connect(self, run_id: str, *, log_dir: str | Path | None = None, log_groups: int = 4) -> LiveRun:
         """Drive a ready run with NexCloud's own calls (`sample`, `train`): the short way, see `LiveRun`. For code

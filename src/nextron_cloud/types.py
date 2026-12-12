@@ -280,6 +280,20 @@ class RLStep(_Model):
     row_fill: float | None = None
 
 
+class RLSave(_Model):
+    """What an RL run saved under a name while it ran (the tinker SDK's `save_state`): `from_job` takes
+    `<job_id>/<name>`. `with_optimizer`: it holds the optimizer's state too (runs that train LoRA adapters)."""
+    job_id: str
+    name: str
+    step: int
+    with_optimizer: bool
+    state: Literal["uploading", "ready"]
+    bytes: int
+    created: float
+    expires: float | None = None  # when it is deleted; None until it is in storage
+    files: list[CheckpointFile] = []  # with links, from `rl.save`
+
+
 class RLRollouts(_Model):
     """A few rollouts of one training call, as the run kept them: its group with the highest mean reward and the
     one with the lowest. A group: `group`, `reward_mean`, `episodes`; an episode: `reward`, `advantage` (as the trainer

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+- An RL run saves its weights under a name and keeps them: `rl.saves`, `rl.save`, `rl.download_save`, `rl.keep_save`,
+  `rl.delete_save` (CLI `rl saves`, `rl download-save`, `rl keep-save`, `rl delete-save`); Tinker's
+  `save_state` / `save_weights` do the same from the training client.
+- A run starts from a save: `rl.start(from_job="<run>/<name>")`, a LoRA run trains the same adapters on, and
+  `with_optimizer=True` (`--with-optimizer`) brings Adam's state too.
+- An inference run serves an RL run's model or a save: `inference.start(job_id="<run>/<name>")`.
+- Qwen4-35B-A3B LoRA jobs and RL runs save the adapters alone, like the other models in the list.
+
 ## 0.1.1
 
 - Added `nexcloud` aliases alongside `nextron-cloud` (100% backward-compatible):

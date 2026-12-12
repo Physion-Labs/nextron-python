@@ -187,6 +187,48 @@ def test_download_checkpoint_resumes_a_partial_file_and_checks_it(make_client, t
     assert sorted(p.name for p in tmp_path.iterdir()) == ["model.safetensors"]
 
 
+def test_an_rl_runs_saves_are_listed_downloaded_kept_and_deleted(make_client, tmp_path: Path):
+    import hashlib
+    data = b"0123456789"
+    save = {"job_id": "rl_1", "name": "best", "step": 4, "with_optimizer": False, "state": "ready", "bytes": 20, "created": 1.0, "expires": 9.0}
+    files = [{"name": n, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "url": "https://r2.test/m"}
+             for n in ("model/model.safetensors", "saved.json")]
+    calls = []
+
+    def handler(request):
+        calls.append((request.method, request.url.path))
+        if request.url.host == "r2.test":
+            return httpx.Response(206, content=data)
+        if request.method == "PUT":
+            assert body(request) == {"ttl_seconds": 3600}
+        if request.url.path.endswith("/saves"):
+            return httpx.Response(200, json=[save])
+        return httpx.Response(204 if request.method == "DELETE" else 200, json=save | {"files": files})
+
+    client = make_client(handler)
+    assert [s.name for s in client.rl.saves("rl_1")] == ["best"] and client.rl.saves()[0].job_id == "rl_1"
+    client.rl.download_save("rl_1", "best", tmp_path)
+    assert (tmp_path / "model" / "model.safetensors").read_bytes() == data and (tmp_path / "saved.json").exists()
+    assert client.rl.keep_save("rl_1", "best", ttl_seconds=3600).expires == 9.0
+    client.rl.delete_save("rl_1", "best")
+    assert calls[0] == ("GET", "/v1/training/sessions/rl_1/saves") and calls[1] == ("GET", "/v1/training/saves")
+    assert calls[-2:] == [("PUT", "/v1/training/sessions/rl_1/saves/best/ttl"), ("DELETE", "/v1/training/sessions/rl_1/saves/best")]
+    files[0]["name"] = "../outside"
+    with pytest.raises(Exception, match="not a path inside the save"):
+        client.rl.download_save("rl_1", "best", tmp_path)
+
+
+def test_an_rl_run_goes_on_from_a_save_with_its_optimizer_state(make_client):
+    sent = []
+
+    def handler(request):
+        sent.append(body(request))
+        return httpx.Response(201, json={"id": "rl_2", "state": "queued", "model": "qwen3.8-27b", "params": {}, "created": 1.0, "updated": 1.0})
+
+    make_client(handler).rl.start(model="qwen3.8-27b", max_hours=1, lora_rank=32, from_job="rl_1/best", with_optimizer=True)
+    assert sent[-1]["with_optimizer"] is True and sent[-1]["from_job"] == "rl_1/best"
+
+
 def test_cli_create_without_yes_only_estimates(make_client, monkeypatch, capsys):
     from nextron_cloud import cli
     posted = []

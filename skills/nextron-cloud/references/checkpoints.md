@@ -30,8 +30,8 @@ with the same versions.
 it loads with the code that loads `Qwen/Qwen4-35B-A3B`. The release's `tokenizer-compat/` directory is not in it: copy
 it from the base model if you need those files.
 
-A LoRA job's checkpoint is the adapters alone by default on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b` and
-`kimi-k3.1-pro`: peft's layout (`adapter_model.safetensors` and `adapter_config.json`, beside the tokenizer files), a
+A LoRA job's checkpoint is the adapters alone by default on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`,
+`qwen3.8-next-180b`, `qwen4-35b-a3b` and `kimi-k3.1-pro`: peft's layout (`adapter_model.safetensors` and `adapter_config.json`, beside the tokenizer files), a
 small fraction of the full model (`qwen3.5-4b` at rank 32: 150 MB). Load it on the base model with peft, or merge it
 yourself. Set `lora_save: "merged"` to get the full model instead. On the other models a
 LoRA checkpoint is the merged model unless `lora_save: "adapter"`. Inference runs and `from_job` work with either.

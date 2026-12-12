@@ -23,8 +23,8 @@ with their own price.
 
 - **full**: every weight trained; FP32 master weights, gradients and AdamW states, BF16 compute.
 - **lora**: rank 32, alpha 64, on every linear layer of the language model (routed MoE experts excluded unless `train_experts` is `true`); base
-  weights frozen. The checkpoint is the **adapters alone** (peft's layout) on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`
-  and `kimi-k3.1-pro`; `lora_save: "merged"` saves the full model instead. On the other models it is the merged
+  weights frozen. The checkpoint is the **adapters alone** (peft's layout) on `qwen3.5-4b`, `qwen3.8-27b`, `muse-glimmer-30b`, `qwen3.6-35b-a3b`, `gemma-4-26b-a4b`,
+  `qwen3.8-next-180b`, `qwen4-35b-a3b` and `kimi-k3.1-pro`; `lora_save: "merged"` saves the full model instead. On the other models it is the merged
   model (`lora_save: "adapter"` for the adapters). Inference runs and `from_job` take either: an adapters-only job is
   merged into its base on the cluster first. [checkpoints.md](checkpoints.md).
   Most models have it; the Olmo-3 models and the long-context ids (`...-256k`, `...-1m`) do not (a model's `methods` say so). The larger models train LoRA on fewer GPUs than a full fine-tune: with `layout="auto"` the job takes the
