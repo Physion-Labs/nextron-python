@@ -40,9 +40,9 @@ jobs:
           wheel = glob.glob("dist/*.whl")[0]
           names = set(zipfile.ZipFile(wheel).namelist())
           info = next(n.split("/")[0] for n in names if n.endswith(".dist-info/METADATA"))
-          need = {"nextron_cloud/py.typed", "nextron_cloud/guide/SKILL.md", "nextron_cloud/guide/references/api.md", f"{info}/licenses/LICENSE"}
+          need = {"nextron_cloud/py.typed", "nexcloud/py.typed", "nextron_cloud/guide/SKILL.md", "nextron_cloud/guide/references/api.md", f"{info}/licenses/LICENSE"}
           assert need <= names, f"{wheel} is missing {sorted(need - names)}"
-          assert all(n.startswith(("nextron_cloud/", info)) for n in names), f"{wheel} ships {sorted(names)}"
+          assert all(n.startswith(("nextron_cloud/", "nexcloud/", info)) for n in names), f"{wheel} ships {sorted(names)}"
           sdist = glob.glob("dist/*.tar.gz")[0]
           tops = {n.split("/", 2)[1] for n in tarfile.open(sdist).getnames() if n.count("/")}
           allowed = {"src", "skills", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml", "PKG-INFO", ".gitignore"}

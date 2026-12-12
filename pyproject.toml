@@ -7,7 +7,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Physion Labs", email = "support@physionlabs.ai" }]
-keywords = ["nextron", "physion", "fine-tuning", "training"]
+keywords = ["nexcloud", "nextron", "physion", "fine-tuning", "training"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -21,6 +21,7 @@ classifiers = [
 dependencies = ["httpx>=0.27,<1", "pydantic>=2.9,<3"]
 
 [project.scripts]
+nexcloud = "nextron_cloud.cli:main"
 nextron-cloud = "nextron_cloud.cli:main"
 
 [project.urls]
@@ -41,7 +42,7 @@ path = "src/nextron_cloud/_version.py"
 only-include = ["src", "skills", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/nextron_cloud"]
+packages = ["src/nextron_cloud", "src/nexcloud"]
 
 # The agent guide ships inside the package: `nextron-cloud guide` prints it after a plain pip install.
 [tool.hatch.build.targets.wheel.force-include]
@@ -54,4 +55,4 @@ addopts = "-q"
 [tool.mypy]
 python_version = "3.10"
 strict = true
-files = ["src/nextron_cloud"]
+files = ["src/nextron_cloud", "src/nexcloud"]

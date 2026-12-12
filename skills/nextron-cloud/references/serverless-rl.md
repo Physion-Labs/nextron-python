@@ -110,7 +110,7 @@ python -m tinker_cookbook.recipes.math_rl.train env=gsm8k model_name=Qwen/Qwen3.
 
 In Python: `os.environ.update(client.rl.env(run.id))` before `import tinker` (it holds your key: do not
 print it). On `qwen4-35b-a3b` the `tinker` SDK's `get_tokenizer()` cannot load the model's tokenizer:
-`pip install tiktoken xgrammar` and load it with `AutoTokenizer.from_pretrained("Qwen/Qwen4-35B-A3B", trust_remote_code=True)`. [nextron-cookbook](https://github.com/Physion-Labs/nextron-cookbook) has tested settings for cookbook
+`pip install tiktoken xgrammar` and load it with `AutoTokenizer.from_pretrained("Qwen/Qwen4-35B-A3B", trust_remote_code=True)`. [nextron-cookbook](https://github.com/Physion-Labs/nexcloud-cookbook) has tested settings for cookbook
 recipes (`nextron-cookbook run math`), measured results and the full compatibility table.
 
 ## Rules

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- Added `nexcloud` aliases alongside `nextron-cloud` (100% backward-compatible):
+  - `from nexcloud import NexCloud, NexCloudError` (same client as `from nextron_cloud import NexTron, NexTronError`).
+  - `nexcloud` CLI command (same CLI as `nextron-cloud`).
+  - `NEXCLOUD_API_KEY` and `NEXCLOUD_BASE_URL` environment variables (falling back to `NEXTRON_API_KEY` / `NEXTRON_BASE_URL`).
+- Updated cookbook links to `Physion-Labs/nexcloud-cookbook`.
+
 ## 0.1.0
 
 - First stable `0.1.0` release: install directly with `pip install nextron-cloud` or `uv pip install nextron-cloud`

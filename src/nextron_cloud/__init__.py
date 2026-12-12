@@ -7,7 +7,10 @@ from .types import (Account, Billing, Checkpoint, CheckpointFile, Dataset, Episo
                     MetricPoint, ModelInfo, ModelLayout, ModelMethod, Org, Progress, RolloutBatch, Sample, SampleBatch, RLRun, InferenceRun,
                     RLEstimate, RLRollouts, RLStep, TrainingParams, TrainStep, UploadedCheckpoint, Wandb)
 
-__all__ = ["NexTron", "NexTronError", "APIError", "Account", "Org", "Layout", "Dataset", "Job", "Estimate",
+NexCloud = NexTron
+NexCloudError = NexTronError
+
+__all__ = ["NexCloud", "NexCloudError", "NexTron", "NexTronError", "APIError", "Account", "Org", "Layout", "Dataset", "Job", "Estimate",
            "MetricPoint", "LogLine", "Event", "Progress", "Billing", "ModelInfo", "ModelMethod", "ModelLayout", "Checkpoint", "CheckpointFile", "UploadedCheckpoint", "RolloutBatch", "RLRun", "InferenceRun", "RLEstimate", "TrainingParams", "Wandb",
            "LiveRun", "Sample", "SampleBatch", "Episode", "TrainStep", "RLStep", "RLRollouts",
            "CheckResult", "check_file", "to_messages", "write_jsonl", "__version__"]

@@ -768,3 +768,30 @@ def test_a_support_request_about_a_run_is_opened_and_its_reply_read(make_client)
     answered = client.support.get("tkt_1")
     assert sent[0] == ("POST", "/v1/support", {"subject": "Job failed", "body": "Why?", "run_id": "job_1"})
     assert (answered.status, answered.messages[-1].sender, answered.messages[-1].body) == ("answered", "nexcloud", "OOM")
+
+
+def test_nexcloud_alias_and_env_vars_with_nextron_fallback(monkeypatch):
+    import nexcloud
+    from nextron_cloud import NexCloud, NexCloudError, NexTron, NexTronError
+
+    assert nexcloud.NexCloud is NexTron and NexCloud is NexTron
+    assert nexcloud.NexCloudError is NexTronError and NexCloudError is NexTronError
+
+    monkeypatch.delenv("NEXCLOUD_API_KEY", raising=False)
+    monkeypatch.delenv("NEXTRON_API_KEY", raising=False)
+    monkeypatch.delenv("NEXCLOUD_BASE_URL", raising=False)
+    monkeypatch.delenv("NEXTRON_BASE_URL", raising=False)
+    with pytest.raises(NexCloudError, match="NEXCLOUD_API_KEY"):
+        NexCloud()
+
+    monkeypatch.setenv("NEXTRON_API_KEY", "nk_old")
+    monkeypatch.setenv("NEXTRON_BASE_URL", "https://old.example")
+    c1 = NexCloud()
+    assert c1._api_key == "nk_old" and str(c1._http.base_url).rstrip("/") == "https://old.example"
+    c1.close()
+
+    monkeypatch.setenv("NEXCLOUD_API_KEY", "nk_new")
+    monkeypatch.setenv("NEXCLOUD_BASE_URL", "https://new.example")
+    c2 = NexCloud()
+    assert c2._api_key == "nk_new" and str(c2._http.base_url).rstrip("/") == "https://new.example"
+    c2.close()

@@ -19,16 +19,16 @@ serves what it trained:
 
 ```bash
 uv venv && uv pip install nextron-cloud                        # or, in a uv project: uv add nextron-cloud
-export NEXTRON_API_KEY="nk_live_..."                           # API keys page on nexcloud.physionlabs.ai
-uv run nextron-cloud models                                    # what can be trained now, at what price
+export NEXCLOUD_API_KEY="nk_live_..."                          # (or NEXTRON_API_KEY) API keys page on nexcloud.physionlabs.ai
+uv run nexcloud models                                         # (alias: nextron-cloud) what can be trained now, at what price
 ```
 
 Commands below are written as `nextron-cloud ...`; run them with `uv run` (or activate `.venv`).
 
 ```python
-from nextron_cloud import NexTron
+from nexcloud import NexCloud   # alias for: from nextron_cloud import NexTron
 
-client = NexTron()
+client = NexCloud()
 dataset = client.datasets.wait(client.datasets.upload("train.jsonl").id)   # checked locally, then by the server
 # no data yet? a sample dataset: next(d for d in client.datasets.list() if d.sample and not d.validation)
 draft = dict(model="qwen3.8-27b", dataset_id=dataset.id, params={"train_type": "lora", "learning_rate": 1e-4})

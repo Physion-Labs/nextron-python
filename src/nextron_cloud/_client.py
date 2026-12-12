@@ -44,17 +44,17 @@ def _api_error(r: httpx.Response) -> APIError:
 
 
 class NexTron:
-    """Client for the NexCloud API. The key comes from `api_key` or NEXTRON_API_KEY."""
+    """Client for the NexCloud API. The key comes from `api_key`, NEXCLOUD_API_KEY, or NEXTRON_API_KEY."""
 
     def __init__(self, api_key: str | None = None, *, base_url: str | None = None, org: str | None = None,
                  timeout: float = 60.0, max_retries: int = 3):
-        api_key = api_key or os.environ.get("NEXTRON_API_KEY")
+        api_key = api_key or os.environ.get("NEXCLOUD_API_KEY") or os.environ.get("NEXTRON_API_KEY")
         if not api_key:
-            raise NexTronError("no API key: pass api_key or set NEXTRON_API_KEY")
+            raise NexTronError("no API key: pass api_key or set NEXCLOUD_API_KEY (or NEXTRON_API_KEY)")
         headers = {"Authorization": f"Bearer {api_key}", "User-Agent": f"nextron-cloud-python/{__version__}"}
         if org:
             headers["X-Nextron-Org"] = org
-        base_url = base_url or os.environ.get("NEXTRON_BASE_URL") or DEFAULT_BASE_URL
+        base_url = base_url or os.environ.get("NEXCLOUD_BASE_URL") or os.environ.get("NEXTRON_BASE_URL") or DEFAULT_BASE_URL
         url = httpx.URL(base_url)
         if url.scheme != "https" and url.host not in ("localhost", "127.0.0.1", "::1"):
             raise NexTronError(f"refusing to send the API key over {url.scheme}://; use https")

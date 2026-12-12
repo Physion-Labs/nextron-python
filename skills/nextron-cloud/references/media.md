@@ -53,7 +53,7 @@ nextron-cloud jobs create --model qwen3.8-27b --dataset ds_... --param video_fps
 - `datasets prepare` and `write_jsonl` keep samples with images or videos as they are (`prepare` rewrites the paths
   for its output folder).
 - A runnable example, data to trained model:
-  [nextron-cookbook's `video_sft`](https://github.com/Physion-Labs/nextron-cookbook/tree/main/recipes/video_sft).
+  [nextron-cookbook's `video_sft`](https://github.com/Physion-Labs/nexcloud-cookbook/tree/main/recipes/video_sft).
 
 ## What training reads
 

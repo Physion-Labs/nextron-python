@@ -201,10 +201,11 @@ def _rl_wait(client: NexTron, args: argparse.Namespace) -> Any:
 
 
 def _rl_env(client: NexTron, args: argparse.Namespace) -> None:
-    """Shell lines for `eval`. The key is not printed: the line refers to NEXTRON_API_KEY."""
+    """Shell lines for `eval`. The key is not printed: the line refers to NEXCLOUD_API_KEY (or NEXTRON_API_KEY)."""
     url = client.rl.env(args.run_id)["TINKER_BASE_URL"]
+    key_var = "NEXCLOUD_API_KEY" if os.environ.get("NEXCLOUD_API_KEY") else "NEXTRON_API_KEY"
     print(f"export TINKER_BASE_URL={url}")
-    print('export TINKER_API_KEY="tml-$NEXTRON_API_KEY"')
+    print(f'export TINKER_API_KEY="tml-${key_var}"')
 
 
 def _inference_start(client: NexTron, args: argparse.Namespace) -> Any:
@@ -265,7 +266,7 @@ def _logs(client: NexTron, args: argparse.Namespace) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="nextron-cloud", description="NexCloud from the shell. Reads NEXTRON_API_KEY.")
+    parser = argparse.ArgumentParser(prog="nexcloud", description="NexCloud from the shell. Reads NEXCLOUD_API_KEY (or NEXTRON_API_KEY).")
     groups = parser.add_subparsers(dest="group", required=True)
 
     cmd = groups.add_parser("guide", help="how to run experiments: read this first (no key needed)")
