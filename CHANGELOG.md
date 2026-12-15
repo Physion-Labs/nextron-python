@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- 0.1.3 with a test fixed for Python 3.14; 0.1.3 itself was not published to PyPI.
+
 ## 0.1.3
 
 - An RL run takes `image_tokens` (512, 1024 or 2048 on the Qwen models) like a job: `rl.start(images=True,
