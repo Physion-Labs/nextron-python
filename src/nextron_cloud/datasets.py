@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from ._client import NexTronError, poll
+from ._client import NexTronError, StorageError, poll, storage_client
 from .data import check_file, read_media, write_bundle
 from .types import Dataset
 
@@ -60,7 +60,7 @@ class Datasets:
         sources = {}
         for image in images:
             kind = "video" if str(image).lower().endswith(".mp4") else "image"
-            sources[hashlib.sha256(read_media(kind, str(image), Path.cwd())[1]).hexdigest()] = (kind, str(image))
+            sources[hashlib.sha256(read_media(kind, str(image), Path.cwd(), confine=False)[1]).hexdigest()] = (kind, str(image))
         with tempfile.TemporaryDirectory() as work:
             bundle = Path(work) / "images.tar"
             write_media_tar(sources, bundle)
@@ -74,7 +74,7 @@ class Datasets:
         """Upload a JSONL file, or with `images` a bundle (a tar of image and video files, with or without samples)."""
         body = {"name": name, "bytes": file.stat().st_size} | ({"images": True} if images else {})
         created = self._client._post("/v1/datasets", body)
-        with httpx.Client(timeout=600) as storage, file.open("rb") as f:
+        with storage_client(timeout=600) as storage, file.open("rb") as f:
             if "part_urls" in created:
                 for url in created["part_urls"]:
                     _put(storage, url, f.read(created["part_bytes"]), {})
@@ -107,6 +107,6 @@ def _put(storage: httpx.Client, url: str, data: bytes, headers: dict[str, str], 
         try:
             storage.put(url, content=data, headers=headers).raise_for_status()
             return
-        except httpx.HTTPError:
+        except (httpx.HTTPError, StorageError):
             if attempt == attempts - 1:
                 raise

@@ -14,7 +14,8 @@ client.jobs.download_checkpoint(job_id, f"checkpoints/{job_id}")
 - Check free disk space against `info.bytes` first: 9 GB for `qwen3.5-4b`, 15-19 GB for the 7-9B models, about
   55 GB for a ~30B model and 72 GB for the 35B-A3B ones, about 250 GB for 120B, 600 GB and more for the largest.
 - Every downloaded file's sha256 is checked against the checkpoint's list; a mismatch removes the file and raises.
-- Files already complete are skipped and a partial file is resumed: if the download stops, run it again.
+- Files already complete are skipped and a partial file is resumed: if the download stops, run it again. A file is
+  written as `.<name>.partial` and gets its name only once its sha256 matches.
 - `include=["*.json", "*.jinja", "tokenizer*"]` (CLI `--include`, repeatable) downloads only matching files, e.g. the
   config and tokenizer without the weights. No matching file is an error, not an empty download.
 - Kept **30 days** after training; afterwards `checkpoint` raises 410. Links last 24 hours; call again for new ones.

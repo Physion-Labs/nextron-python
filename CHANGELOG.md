@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.1.3
+
+- An RL run takes `image_tokens` (512, 1024 or 2048 on the Qwen models) like a job: `rl.start(images=True,
+  image_tokens=2048)`, CLI `rl start --images --image-tokens 2048`. A model trained by SFT at 2,048 then starts RL at
+  the same image detail.
+- An image or video a JSONL file names must be inside the file's folder: a relative path without `..`, not an
+  absolute path or a network share. `datasets prepare` links or copies a file from outside its output folder into
+  its `media/` folder.
+- The CLI writes control characters it gets from the server (in names, states and log lines) as `\uXXXX`, and
+  `rl env` quotes the URL it prints.
+- A malformed API key is refused without being printed. A plain-http `base_url` on this computer no longer goes
+  through `HTTP_PROXY`.
+- A dataset's image or video must be a regular file (a named pipe or a device is refused, not read) and is read up to
+  its size limit only; a link to a file outside the JSONL file's folder is refused. A file named many times is read
+  once per check, upload or `prepare`. The check stops reading files once a dataset has more different images and
+  videos than it may hold.
+- A line nested too deeply, Ai2 `function_calls` nested too deeply, and an RL row with fields of two formats are
+  reported as bad lines instead of stopping the check. Hermes tags and many tool calls in one sample are read in
+  linear time.
+- `rl.connect` and `inference.connect` take `media_root`: image and video paths in prompts are relative to it (default
+  the working directory) and must stay inside it. `add_images` still takes any path.
+- Files the SDK writes (`datasets prepare`, `write_jsonl`, checkpoint downloads, `jobs.export`, `LiveRun` logs) are
+  readable by you only (0600) and never written through a link or a file put in their place: each is written under a
+  temporary name and then renamed. A failed `prepare` or `write_jsonl` leaves earlier files as they were, and a row
+  with a lone surrogate is a skipped row. A checkpoint file is downloaded as `.<name>.partial`, never past its
+  size, and gets its name once its sha256 matches.
+- A storage transfer that fails raises `StorageError` (a `NexTronError`) with the status only; the CLI no longer
+  prints a traceback holding the signed URL. Request logs that httpx writes at INFO show signed storage URLs without
+  their query.
+- A request whose path has a `.` or `..` segment, `#`, `\` or an encoded slash or dot is refused before it is sent,
+  so an id cannot point a call (a `delete`, say) at another kind of resource.
+- `examples/compare_outputs.py` reads each server's key from its own environment variable (`FT_API_KEY`,
+  `BASE_API_KEY`; `--ft-key-env`, `--base-key-env`) instead of `--api-key`, so the baseline server never gets the
+  fine-tuned server's key. It takes https URLs, or http to this computer without `HTTP_PROXY`; reads only the
+  `--limit` rows it needs; and writes `--out` readable by you only, replacing a link there instead of writing through it.
+- The setup in the guide, the README and the scripts reads the key with `read -rs` instead of a command line that
+  shell history keeps.
+
 ## 0.1.2
 
 - An RL run saves its weights under a name and keeps them: `rl.saves`, `rl.save`, `rl.download_save`, `rl.keep_save`,

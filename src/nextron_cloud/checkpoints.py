@@ -5,9 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import httpx
-
-from ._client import NexTronError
+from ._client import NexTronError, storage_client
 from .datasets import _put
 from .types import UploadedCheckpoint
 
@@ -48,7 +46,7 @@ class Checkpoints:
                 "files": [{"name": f.name, "bytes": f.stat().st_size} for f in files]}
         created = self._client._post("/v1/checkpoints", body)
         size = created["part_bytes"]
-        with httpx.Client(timeout=600) as storage, ThreadPoolExecutor(PARTS_AT_ONCE) as pool:
+        with storage_client(timeout=600) as storage, ThreadPoolExecutor(PARTS_AT_ONCE) as pool:
             for file in files:
                 parts = range(1, -(-file.stat().st_size // size) + 1)
                 for first in range(0, len(parts), PARTS_AT_ONCE):

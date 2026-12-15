@@ -1,6 +1,7 @@
 """Run every read, an estimate, and a small dataset upload/check/delete against a live deployment. Starts no job.
 
-    NEXTRON_API_KEY=nk_live_... python scripts/verify_live.py
+    read -rs NEXTRON_API_KEY && export NEXTRON_API_KEY   # paste the key: not shown, not kept in shell history
+    python scripts/verify_live.py
 """
 import tempfile
 from pathlib import Path

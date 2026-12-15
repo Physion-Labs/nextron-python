@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ._client import NexTronError, poll
@@ -63,9 +64,10 @@ class Inference:
             run = poll(lambda: self.get(run_id), lambda r: r.done, timeout, poll_interval)
         return run
 
-    def connect(self, run_id: str) -> LiveRun:
-        """`sample` on a ready run: a whole batch of prompts in one call, as in an RL run (it has no `train`)."""
-        return LiveRun(self._client, run_id, base=f"/v1/inference/{run_id}/nextron/v1")
+    def connect(self, run_id: str, *, media_root: str | Path | None = None) -> LiveRun:
+        """`sample` on a ready run: a whole batch of prompts in one call, as in an RL run (it has no `train`).
+        `media_root`: the folder prompts' image and video paths are inside (default: the working directory)."""
+        return LiveRun(self._client, run_id, base=f"/v1/inference/{run_id}/nextron/v1", media_root=media_root)
 
     def openai_base_url(self, run_id: str) -> str:
         """The base URL for an OpenAI client (`chat.completions`, `completions`, `models`); its api_key is your NexCloud

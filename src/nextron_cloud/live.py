@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import tarfile
 import tempfile
 import threading
@@ -18,7 +19,8 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from ._client import APIError, NexTronError
-from .data import _media_parts, read_media
+from ._files import open_private
+from .data import _media_parts, media_path, read_media
 from .types import Episode, Sample, SampleBatch, TrainStep
 
 if TYPE_CHECKING:
@@ -36,7 +38,7 @@ def write_media_tar(sources: dict[str, tuple[str, str]], bundle: Path) -> None:
     the upload a run takes its media from."""
     with tarfile.open(bundle, "w") as tar:
         for sha, (kind, source) in sources.items():
-            extension, data = read_media(kind, source, Path.cwd())
+            extension, data = read_media(kind, source, Path.cwd(), confine=False)
             info = tarfile.TarInfo(f"{kind}s/{sha}.{extension}")
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
@@ -53,16 +55,20 @@ class LiveRun:
 
     With `log_dir` every training call adds a line to two files there: `metrics.jsonl` (the step's record) and
     `rollouts.jsonl` (the first `log_groups` groups it trained: each episode's prompts, replies and reward), so you can
-    read what the model wrote at any step."""
+    read what the model wrote at any step.
+
+    An image or video path in a prompt is relative to `media_root` (the working directory by default) and must stay
+    inside it, so prompts taken from elsewhere cannot send other files of this computer. `add_images` takes any path."""
 
     def __init__(self, client: NexTron, run_id: str, *, heartbeat: float = 20.0, log_dir: str | Path | None = None,
-                 log_groups: int = 4, base: str | None = None):
+                 log_groups: int = 4, base: str | None = None, media_root: str | Path | None = None):
         self._client, self.id = client, run_id
+        self._media_root = Path(media_root) if media_root is not None else Path.cwd()
         self._log_dir, self._log_groups = Path(log_dir) if log_dir else None, log_groups
         self._prompts: dict[str, dict[str, Any]] = {}  # "batch:index" -> the prompt, until the next training call
         self._shas: dict[str, str] = {}  # an image file as it was read -> the SHA-256 of its bytes
         if self._log_dir:
-            self._log_dir.mkdir(parents=True, exist_ok=True)
+            self._log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)   # prompts and replies: yours to read
         self._base = base or f"/v1/training/sessions/{run_id}/tinker/nextron/v1"   # an inference run's is under /v1/inference
         self._trains = base is None
         self._headers = {"X-API-Key": f"tml-{client._api_key}"}
@@ -182,7 +188,7 @@ class LiveRun:
             stat = Path(source).stat() if Path(source).is_file() else None
             key = f"{source}:{stat.st_mtime_ns}:{stat.st_size}" if stat else source
         if key not in self._shas:
-            self._shas[key] = hashlib.sha256(read_media(kind, source, Path.cwd())[1]).hexdigest()
+            self._shas[key] = hashlib.sha256(read_media(kind, source, Path.cwd(), confine=False)[1]).hexdigest()
         return self._shas[key]
 
     def _with_images(self, asked: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -194,6 +200,7 @@ class LiveRun:
                 prompt = copy.deepcopy(prompt)   # the caller's messages keep their paths
                 for parts, index, kind, source in _media_parts(prompt):
                     if not source.startswith("sha256:"):
+                        source = self._prompt_file(source)
                         sha = self._sha(kind, source)
                         sources[sha] = kind, source
                         parts[index] = {"type": kind, kind: f"sha256:{sha}"}
@@ -201,6 +208,19 @@ class LiveRun:
         if sources:
             self._send_images(sources, IMAGES_SECONDS)
         return out
+
+    def _prompt_file(self, source: str) -> str:
+        """A prompt's image or video: a data: URI as it is, a path as the file inside `media_root` it names."""
+        if source.startswith("data:"):
+            return source
+        try:
+            file = media_path(source, self._media_root).resolve()
+        except ValueError:
+            file = None
+        if file is None or not file.is_relative_to(self._media_root.resolve()):
+            raise ValueError(f"a prompt names a file outside media_root ({source[:120]}): give a path inside it, or "
+                             "connect with media_root set to the folder that holds it")
+        return str(file)
 
     def _send_images(self, sources: dict[str, tuple[str, str]], timeout: float, dataset_id: str | None = None) -> None:
         """Bring the images and videos (SHA-256 -> "image" | "video", a path or data: URI) the run lacks to it:
@@ -260,7 +280,7 @@ class LiveRun:
         return result
 
     def _log(self, log_dir: Path, result: TrainStep, episodes: Sequence[Episode]) -> None:
-        with open(log_dir / "metrics.jsonl", "a") as f:
+        with _appended(log_dir / "metrics.jsonl") as f:
             f.write(result.model_dump_json() + "\n")
         groups: dict[str, list[dict[str, Any]]] = {}
         for episode in episodes:
@@ -275,7 +295,7 @@ class LiveRun:
             group = episode.group or (first if isinstance(first, str) else first.id).rsplit(":", 1)[0]
             if group in groups or len(groups) < self._log_groups:
                 groups.setdefault(group, []).append({"reward": episode.reward, "turns": turns})
-        with open(log_dir / "rollouts.jsonl", "a") as f:
+        with _appended(log_dir / "rollouts.jsonl") as f:
             for group, logged in groups.items():
                 f.write(json.dumps({"step": result.step, "group": group, "episodes": logged}) + "\n")
         self._prompts.clear()
@@ -284,6 +304,11 @@ class LiveRun:
         """Your loop is over: the run saves the model if it trained and stops."""
         self.close()
         self._call("POST", "/finish")
+
+
+def _appended(path: Path) -> Any:
+    """A log file to append to: made readable by you only, never a link put in its place."""
+    return os.fdopen(open_private(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND), "a", encoding="utf-8")
 
 
 def _prompt(prompt: Prompt) -> dict[str, Any]:

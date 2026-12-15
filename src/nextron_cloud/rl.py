@@ -6,9 +6,7 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-import httpx
-
-from ._client import NexTronError, poll
+from ._client import NexTronError, poll, storage_client
 from .jobs import _download, _sha256
 from .live import LiveRun
 from .types import RLEstimate, RLRollouts, RLRun, RLSave, RLStep
@@ -33,21 +31,22 @@ class RL:
     def start(self, *, model: str, max_hours: float, max_context: int | None = None, max_grad_norm: float | None = None,
               grad_clip: bool | None = None, idle_timeout: int | None = None, images: bool = False,
               video_fps: float | None = None, video_max_frames: int | None = None, video_frame_tokens: int | None = None,
-              from_job: str | None = None, lora_rank: int | None = None, lora_alpha: int | None = None,
+              image_tokens: int | None = None, from_job: str | None = None, lora_rank: int | None = None, lora_alpha: int | None = None,
               lora_save: str | None = None, train_attn: bool | None = None, train_mlp: bool | None = None,
               with_optimizer: bool = False, name: str | None = None, tags: builtins.list[str] | None = None) -> RLRun:
         """Queue an RL run. It stops itself after `max_hours`, or after `idle_timeout` seconds without a sample or a
         training step. `max_context` (tokens) bounds a prompt with its reply, and a training sequence. Gradients are
         clipped at `max_grad_norm` (1.0); `grad_clip=False` turns clipping off, which makes a step about 2 s shorter.
         With `images` its prompts may hold images (the models whose `input` lists "image"), and videos sampled as
-        `video_fps`, `video_max_frames` and `video_frame_tokens` say (the model's defaults when unset; see the guide).
+        `video_fps`, `video_max_frames` and `video_frame_tokens` say, each image at up to `image_tokens` tokens (the
+        model's defaults when unset; see the guide).
         With `from_job` it starts from the model that training job or RL run saved, or from an uploaded checkpoint, instead
         of the base model. With `lora_rank` it trains LoRA adapters of that rank instead of all weights; `lora_alpha`,
         `lora_save`, `train_attn` and `train_mlp` are a LoRA job's params of those names. `with_optimizer`: a LoRA run
         started from a save of the same adapters (`from_job="<run>/<name>"`) also takes that save's optimizer state."""
         settings = {"from_job": from_job, "max_context": max_context, "max_grad_norm": max_grad_norm, "grad_clip": grad_clip,
                     "idle_timeout": idle_timeout, "images": images or None, "video_fps": video_fps,
-                    "video_max_frames": video_max_frames, "video_frame_tokens": video_frame_tokens, "lora_rank": lora_rank,
+                    "video_max_frames": video_max_frames, "video_frame_tokens": video_frame_tokens, "image_tokens": image_tokens, "lora_rank": lora_rank,
                     "lora_alpha": lora_alpha, "lora_save": lora_save, "train_attn": train_attn, "train_mlp": train_mlp,
                     "with_optimizer": with_optimizer or None, "name": name, "tags": tags}
         body: dict[str, Any] = {"model": model, "max_hours": max_hours}
@@ -110,7 +109,7 @@ class RL:
         """Download the save into `dest` (the model is in `model/`) and check every file's sha256. A file already
         complete is skipped, a partial one resumed."""
         dest = Path(dest)
-        with httpx.Client(timeout=600, follow_redirects=True) as storage:
+        with storage_client(timeout=600, follow_redirects=True) as storage:
             for f in self.save(run_id, name).files:
                 inside = PurePosixPath(f.name)
                 if inside.is_absolute() or ".." in inside.parts:
@@ -132,11 +131,12 @@ class RL:
         """Delete the save for good. Refused while a job or RL run that starts from it is open."""
         self._client._request("DELETE", f"/v1/training/sessions/{run_id}/saves/{name}")
 
-    def connect(self, run_id: str, *, log_dir: str | Path | None = None, log_groups: int = 4) -> LiveRun:
+    def connect(self, run_id: str, *, log_dir: str | Path | None = None, log_groups: int = 4,
+                media_root: str | Path | None = None) -> LiveRun:
         """Drive a ready run with NexCloud's own calls (`sample`, `train`): the short way, see `LiveRun`. For code
         written for the `tinker` SDK use `env` instead. `log_dir`: a directory for `metrics.jsonl` and
         `rollouts.jsonl` (what the model wrote in the first `log_groups` groups of every step, with the rewards)."""
-        return LiveRun(self._client, run_id, log_dir=log_dir, log_groups=log_groups)
+        return LiveRun(self._client, run_id, log_dir=log_dir, log_groups=log_groups, media_root=media_root)
 
     def env(self, run_id: str) -> dict[str, str]:
         """What the `tinker` SDK reads to talk to this run: `os.environ.update(client.rl.env(id))` before

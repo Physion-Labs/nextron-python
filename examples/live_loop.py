@@ -1,6 +1,6 @@
 """Reinforcement learning on arithmetic with Serverless RL: sample, score in your own code, train.
 
-    export NEXTRON_API_KEY=nk_live_...
+    read -rs NEXTRON_API_KEY && export NEXTRON_API_KEY   # paste the key: not shown, not kept in shell history
     python examples/live_loop.py rl_...         # a ready RL run: nextron-cloud rl start / wait
 
 Stop the run when you are done: nextron-cloud rl stop rl_... --wait

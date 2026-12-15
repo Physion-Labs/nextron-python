@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 
-from ._client import APIError, NexTronError, poll
+from ._client import APIError, NexTronError, poll, storage_client
+from ._files import open_private, replaced
 from .types import (Billing, Checkpoint, Estimate, Event, Job, LogLine, MetricPoint, Progress, RolloutBatch, TrainingParams,
                     Wandb)
 
@@ -165,7 +166,8 @@ class Jobs:
 
     def download_checkpoint(self, job_id: str, dest: str | os.PathLike[str], *, include: builtins.list[str] | None = None) -> Path:
         """Download the checkpoint into `dest` and check every file's sha256. `include`: only the files matching one of
-        these glob patterns (e.g. ["*.json", "*.jinja"]). A file already complete is skipped, a partial one resumed."""
+        these glob patterns (e.g. ["*.json", "*.jinja"]). A file already complete is skipped, a partial one resumed.
+        A file is written as `.<name>.partial` (readable by you only) and gets its name once its sha256 matches."""
         dest = Path(dest)
         dest.mkdir(parents=True, exist_ok=True)
         files = self.checkpoint(job_id).files
@@ -173,21 +175,29 @@ class Jobs:
             files = [f for f in files if any(fnmatch.fnmatch(f.name, pattern) for pattern in include)]
             if not files:
                 raise NexTronError(f"no checkpoint file matches {include}")
-        with httpx.Client(timeout=600, follow_redirects=True) as storage:
+        with storage_client(timeout=600, follow_redirects=True) as storage:
             for f in files:
                 if Path(f.name).name != f.name or f.name in (".", ".."):
                     raise NexTronError(f"refusing checkpoint file name {f.name!r}: not a plain file name")
                 path = dest / f.name
-                _download(storage, f.url, path, f.bytes)
-                if _sha256(path) != f.sha256:
-                    path.unlink()
+                if path.is_file() and not path.is_symlink() and path.stat().st_size == f.bytes and _sha256(path) == f.sha256:
+                    continue   # complete from an earlier run
+                partial = dest / f".{f.name}.partial"
+                if path.is_file() and not path.is_symlink() and path.stat().st_size < f.bytes and not partial.exists():
+                    os.replace(path, partial)   # a partial file an earlier version left under the final name
+                _download(storage, f.url, partial, f.bytes)
+                if _sha256(partial) != f.sha256:
+                    partial.unlink()
                     raise IOError(f"{f.name}: sha256 does not match the checkpoint's; removed it, run again to download it anew")
+                os.replace(partial, path)   # replaces whatever is at the name (a link too), never writes through it
         return dest
 
     def export(self, job_id: str, dest: str | os.PathLike[str]) -> Path:
         """Save the job's record as a zip: config, logs, metrics, GPU telemetry and the manifest."""
         dest = Path(dest)
-        dest.write_bytes(self._client._request("GET", f"/v1/training/jobs/{job_id}/export").content)
+        content = self._client._request("GET", f"/v1/training/jobs/{job_id}/export").content
+        with replaced(dest) as f:
+            f.write(content)
         return dest
 
     def manifest(self, job_id: str) -> bytes:
@@ -216,13 +226,16 @@ def _draft(model: str, dataset_id: str, layout: str, params: TrainingParams | No
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as f:
+    with os.fdopen(open_private(path, os.O_RDONLY), "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
 
 
 def _download(storage: httpx.Client, url: str, path: Path, size: int) -> None:
+    """Fetch `url` into `path` (a partial file: resumed, or started anew), never past `size` bytes."""
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        path.unlink()   # not ours: start anew rather than write through it
     have = path.stat().st_size if path.exists() else 0
     if have == size:
         return
@@ -231,9 +244,16 @@ def _download(storage: httpx.Client, url: str, path: Path, size: int) -> None:
     headers = {"Range": f"bytes={have}-"} if have else {}
     with storage.stream("GET", url, headers=headers) as r:
         r.raise_for_status()
-        mode = "ab" if r.status_code == 206 else "wb"
-        with path.open(mode) as out:
+        resume = r.status_code == 206
+        written = have if resume else 0
+        flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if resume else os.O_TRUNC)
+        with os.fdopen(open_private(path, flags), "ab" if resume else "wb") as out:
             for chunk in r.iter_bytes(1 << 20):
+                written += len(chunk)
+                if written > size:
+                    out.close()
+                    path.unlink()
+                    raise IOError(f"{path.name}: storage sent more than the {size} bytes expected; removed it")
                 out.write(chunk)
     if path.stat().st_size != size:
         raise IOError(f"{path.name}: got {path.stat().st_size} bytes, expected {size}; run again to resume")

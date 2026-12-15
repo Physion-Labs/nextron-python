@@ -8,7 +8,8 @@ client = NexTron(api_key=None, base_url=None, org=None, timeout=60.0, max_retrie
 `api_key` defaults to `NEXTRON_API_KEY`, `base_url` to `NEXTRON_BASE_URL` or https://nexcloud.physionlabs.ai. `org`
 picks an organisation when a login belongs to several (keys belong to one). Use `with NexTron() as client:` to close
 connections. Reads, job creation and cancel are retried on connection errors and 429/502/503/504; other errors raise
-`APIError` (`status_code`, `code`, `message`, `body`). Responses are pydantic models; unknown fields are kept.
+`APIError` (`status_code`, `code`, `message`, `body`). A failed transfer to or from storage raises `StorageError`
+(`status_code`; the message leaves out the signed URL). Responses are pydantic models; unknown fields are kept.
 
 ## Account
 
@@ -79,8 +80,8 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | call | does |
 |---|---|
 | `rl.estimate(model, max_hours)` | `RLEstimate`: `credits` (held for `max_hours`; the run pays for its tokens and the rest is returned), `balance`, `enough`, `token_prices`; US cents |
-| `rl.start(model, max_hours, max_context=None, max_grad_norm=None, grad_clip=None, idle_timeout=None, images=False, video_fps=None, video_max_frames=None, video_frame_tokens=None, from_job=None, name=None, tags=None)` | `RLRun` in `queued`; 422 for a model without Serverless RL. Video settings: media.md |
-| `rl.connect(id, log_dir=None, log_groups=4)` | `LiveRun` on a ready run (context manager; keeps the run alive while open). `log_dir`: `metrics.jsonl` and `rollouts.jsonl` (the first `log_groups` groups of every step) are written there |
+| `rl.start(model, max_hours, max_context=None, max_grad_norm=None, grad_clip=None, idle_timeout=None, images=False, video_fps=None, video_max_frames=None, video_frame_tokens=None, image_tokens=None, from_job=None, name=None, tags=None)` | `RLRun` in `queued`; 422 for a model without Serverless RL. Image and video settings: media.md |
+| `rl.connect(id, log_dir=None, log_groups=4, media_root=None)` | `LiveRun` on a ready run (context manager; keeps the run alive while open). `log_dir`: `metrics.jsonl` and `rollouts.jsonl` (the first `log_groups` groups of every step) are written there. `media_root`: image and video paths in prompts are relative to it and must be inside it (default: the working directory); `add_images` takes any path |
 | `live.sample(prompts, n=1, max_tokens=None, temperature=1.0, top_p=1.0, top_k=-1, stop=None, timeout=None)` | `SampleBatch`: `batch[i][j]` is a `Sample` (`id`, `text`, `finish_reason`, `tokens`); `generate_seconds`, `seconds`. `prompts` is a list, also for one prompt; a prompt is a string, a list of messages, or `{"messages", "tools"}` / `{"tokens"}`. `n` above 1 needs a `temperature` above 0 |
 | `live.add_images(images, timeout=1800, dataset_id=None)` | sends the image files (paths or `data:` URIs) and MP4 video files (paths ending in `.mp4`) the run lacks and waits until it has them; a run started with `images=True`. With `dataset_id` (from `datasets.upload_images`) the run takes that dataset's files, no upload |
 | `live.train(batch, rewards, learning_rate=..., advantage="centered", loss="importance_sampling", clip_low=None, clip_high=None, substeps=1, beta1=None, beta2=None, eps=None, weight_decay=None, timeout=None)` | one training call; `rewards` has the batch's shape. Or `episodes=[Episode(samples, reward, group=None)]` for conversations. `TrainStep`, the step's record: `step`, `reward_mean`, `reward_std`, `groups`, `zero_variance_fraction`, `all_best_fraction`, `all_worst_fraction`, `replies`, `completion_length_mean`, `truncated_fraction`, `kl_sample_train`, `step_s`, `generation_s`, `train_s`, `client_s`, `session_s`, `tokens`, `tokens_per_s_per_gpu`, `rows`, `row_tokens`, `row_fill`, `seconds` |
@@ -99,7 +100,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | `inference.estimate(job_id=None, model=None, max_hours)` | `RLEstimate`: as `rl.estimate` |
 | `inference.start(job_id=None, model=None, max_hours, idle_timeout=None, name=None, tags=None, images=False)` | `InferenceRun` in `queued`, serving the model of `job_id` or the base model `model` (one of the two); `images=True` lets prompts hold images and videos (inference.md) (the fields of `RLRun`; `params.job_id` for a job's model); 422 for a job that did not succeed or a model without inference, 410 for a job that finished more than 7 days ago |
 | `inference.get(id)`, `inference.list()`, `inference.wait(id, timeout=None, poll_interval=15, on_poll=None)`, `inference.stop(id, wait=False)` | as for RL runs |
-| `inference.connect(id)` | `LiveRun` with `sample` and `add_images` (`train` raises `NexTronError`) |
+| `inference.connect(id, media_root=None)` | `LiveRun` with `sample` and `add_images` (`train` raises `NexTronError`); `media_root` as in `rl.connect` |
 | `inference.openai_base_url(id)` | the base URL for an OpenAI client; `api_key` is your NexCloud key |
 
 ## Support

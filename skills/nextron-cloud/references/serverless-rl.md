@@ -256,7 +256,7 @@ with client.rl.connect(run.id) as live:
 - Each upload is a dataset of the organisation (named `images of rl_...`, kind `images`), deleted once the run has
   ended. An uploaded dataset with images can be given to a run without a new upload:
   `POST /v1/training/sessions/{id}/images {"dataset_id": ...}`, then name its images `sha256:<hex>`.
-- Images and videos count as tokens of the run's context (media.md), and are billed as the prompt tokens they are. Videos are sampled by the run's video settings (`rl.start(video_fps=...)`).
+- Images and videos count as tokens of the run's context (media.md), and are billed as the prompt tokens they are. Images are read at up to the run's `image_tokens` (`rl.start(image_tokens=2048)`, 512 by default), videos sampled by its video settings (`rl.start(video_fps=...)`).
 - Not with images or videos: tools in the same prompt, and Tinker's API (`rl.connect` only).
 
 When an RL run that trained at least one step stops, the model is saved and uploaded like a job's checkpoint. The

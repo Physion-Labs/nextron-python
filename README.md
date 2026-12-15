@@ -19,7 +19,7 @@ serves what it trained:
 
 ```bash
 uv venv && uv pip install nextron-cloud                        # or, in a uv project: uv add nextron-cloud
-export NEXCLOUD_API_KEY="nk_live_..."                          # (or NEXTRON_API_KEY) API keys page on nexcloud.physionlabs.ai
+read -rs NEXCLOUD_API_KEY && export NEXCLOUD_API_KEY           # paste the key from the API keys page
 uv run nexcloud models                                         # (alias: nextron-cloud) what can be trained now, at what price
 ```
 

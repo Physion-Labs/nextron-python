@@ -40,7 +40,7 @@ e.g. `nextron-cloud guide data`; this page is `nextron-cloud guide`):
 
 ```bash
 uv venv && uv pip install nextron-cloud   # in a uv project: uv add nextron-cloud
-export NEXTRON_API_KEY="nk_live_..."
+read -rs NEXTRON_API_KEY && export NEXTRON_API_KEY   # paste the key, then Enter: not shown, not kept in history
 uv run nextron-cloud me              # works = ready; prints the organisation and its balance in US cents
 ```
 
@@ -49,7 +49,8 @@ Use uv, not plain pip. Commands in this guide are written `nextron-cloud ...`: r
 
 No key yet: join the waitlist at https://nexcloud.physionlabs.ai. Once the account is open the owner signs in
 there, opens **API keys** (only an organisation owner can create one) and adds credit under
-**Billing**. Never print the key or write it into files you commit.
+**Billing**. Never print the key or write it into files you commit, and do not ask for it in chat or put it in a
+command line: the owner sets `NEXTRON_API_KEY` in their own terminal (as above) or in a secrets manager.
 
 ## Rules
 

@@ -691,9 +691,9 @@ def test_a_live_run_sends_the_images_and_videos_of_its_prompts_before_it_samples
                 {"id": "b1:0:0", "text": "a cat", "finish_reason": "stop", "tokens": 2}]]})
         return httpx.Response(200, json={})
 
-    part = {"type": kind, kind: str(tmp_path / name)}
+    part = {"type": kind, kind: name}
     messages = [{"role": "user", "content": [part, {"type": "text", "text": "What is this?"}]}]
-    with make_client(handler).rl.connect("rl_1") as live:
+    with make_client(handler).rl.connect("rl_1", media_root=tmp_path) as live:
         assert live.sample([messages])[0][0].text == "a cat"
     with tarfile.open(fileobj=io.BytesIO(uploaded["tar"])) as tar:
         assert tar.getnames() == [f"{kind}s/{sha}.{name.split('.')[1]}"]
@@ -810,6 +810,166 @@ def test_a_support_request_about_a_run_is_opened_and_its_reply_read(make_client)
     answered = client.support.get("tkt_1")
     assert sent[0] == ("POST", "/v1/support", {"subject": "Job failed", "body": "Why?", "run_id": "job_1"})
     assert (answered.status, answered.messages[-1].sender, answered.messages[-1].body) == ("answered", "nexcloud", "OOM")
+
+
+def test_a_malformed_key_is_refused_without_printing_it():
+    from nextron_cloud import NexTron
+    for key in ("nk_live_secret\n", "nk_live_sécret", "nk live secret"):
+        with pytest.raises(NexTronError) as error:
+            NexTron(key, base_url="https://api.test")
+        assert "secret" not in str(error.value) and "cret" not in repr(error.value)
+
+
+def test_plain_http_to_this_computer_skips_the_proxy(monkeypatch):
+    from nextron_cloud import NexTron
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example.com:3128")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example.com:3128")
+    local = NexTron("nk_test", base_url="http://127.0.0.1:8000")
+    assert not local._http._mounts or all(m is None for m in local._http._mounts.values())
+    remote = NexTron("nk_test", base_url="https://api.test")
+    assert any(m is not None for m in remote._http._mounts.values())   # https still honours the proxy settings
+
+
+def test_the_cli_writes_control_characters_from_the_server_as_text(make_client, monkeypatch, capsys):
+    from nextron_cloud import cli
+    name = "evil\x1b]0;owned\x07\x1b[2J‮gnp.exe\x9b"
+    datasets = [{"id": "ds_1", "name": name, "bytes": 1, "state": "ready", "created": 1.0, "sample": False}]
+    make_client(lambda request: httpx.Response(200, json=datasets))
+    monkeypatch.setenv("NEXTRON_API_KEY", "nk_test")
+    monkeypatch.setenv("NEXTRON_BASE_URL", "https://api.test")
+    for argv in (["datasets", "list"], ["datasets", "list", "--table"]):
+        cli.main(argv)
+        out = capsys.readouterr().out
+        assert not any(c in out for c in "\x1b\x07‮\x9b") and "\\u001b" in out
+    cli.main(["datasets", "list"])
+    assert json.loads(capsys.readouterr().out)[0]["name"] == name   # JSON output still reads back the same
+
+
+def test_rl_env_quotes_what_it_prints(make_client, monkeypatch, capsys):
+    from nextron_cloud.cli import main
+    make_client(lambda request: httpx.Response(200, json={}))
+    monkeypatch.setenv("NEXTRON_API_KEY", "nk_test")
+    monkeypatch.setenv("NEXTRON_BASE_URL", "https://api.test")
+    main(["rl", "env", "rl_1$(touch x)"])
+    line = capsys.readouterr().out.splitlines()[0]
+    assert line == "export TINKER_BASE_URL='https://api.test/v1/training/sessions/rl_1$(touch x)/tinker'"
+
+
+@pytest.mark.parametrize("where", ["absolute", "dotdot", "link"])
+def test_a_prompt_cannot_name_a_file_outside_media_root(make_client, tmp_path, where):
+    import struct
+
+    png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 64, 48)
+    root, private = tmp_path / "root", tmp_path / "private.png"
+    root.mkdir()
+    private.write_bytes(png)
+    (root / "link.png").symlink_to(private)
+    source = {"absolute": str(private), "dotdot": "../private.png", "link": "link.png"}[where]
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request.url.path)
+        return httpx.Response(200, json={})
+
+    messages = [{"role": "user", "content": [{"type": "image", "image": source}, {"type": "text", "text": "q"}]}]
+    with make_client(handler).rl.connect("rl_1", media_root=root) as live:
+        with pytest.raises(ValueError, match="outside media_root"):
+            live.sample([messages])
+    assert not [p for p in sent if not p.endswith("/heartbeat")]   # nothing read, nothing sent
+
+
+def _checkpoint_handler(data: bytes, sent: bytes | None = None):
+    import hashlib
+
+    def handler(request):
+        if request.url.host == "r2.test":
+            return httpx.Response(200, content=data if sent is None else sent)
+        files = [{"name": "model.safetensors", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                  "url": "https://r2.test/m"}]
+        return httpx.Response(200, json={"step": 3, "bytes": len(data), "expires": 9.0, "files": files})
+    return handler
+
+
+def test_download_replaces_a_link_in_the_destination_instead_of_writing_through_it(make_client, tmp_path: Path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("mine\n" * 100)
+    dest = tmp_path / "ckpt"
+    dest.mkdir()
+    (dest / "model.safetensors").symlink_to(victim)
+    make_client(_checkpoint_handler(b"0123456789")).jobs.download_checkpoint("job_1", dest)
+    assert victim.read_text() == "mine\n" * 100
+    model = dest / "model.safetensors"
+    assert not model.is_symlink() and model.read_bytes() == b"0123456789" and model.stat().st_mode & 0o777 == 0o600
+
+
+def test_download_stops_at_the_expected_size_and_keeps_nothing(make_client, tmp_path: Path):
+    with pytest.raises(IOError, match="more than the 10 bytes"):
+        make_client(_checkpoint_handler(b"0123456789", sent=b"x" * 5_000_000)).jobs.download_checkpoint("job_1", tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_export_replaces_a_link_and_is_private(make_client, tmp_path: Path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("mine")
+    (tmp_path / "job.zip").symlink_to(victim)
+    make_client(lambda request: httpx.Response(200, content=b"PK")).jobs.export("job_1", tmp_path / "job.zip")
+    assert victim.read_text() == "mine"
+    assert (tmp_path / "job.zip").read_bytes() == b"PK" and (tmp_path / "job.zip").stat().st_mode & 0o777 == 0o600
+
+
+def test_live_logs_are_private_and_refuse_a_link(tmp_path: Path):
+    from nextron_cloud.live import _appended
+
+    with _appended(tmp_path / "metrics.jsonl") as f:
+        f.write("{}\n")
+    assert (tmp_path / "metrics.jsonl").stat().st_mode & 0o777 == 0o600
+    (tmp_path / "rollouts.jsonl").symlink_to(tmp_path / "victim")
+    with pytest.raises(OSError):
+        _appended(tmp_path / "rollouts.jsonl")
+    assert not (tmp_path / "victim").exists()
+
+def test_a_storage_error_does_not_carry_the_signed_url(make_client, tmp_path: Path, monkeypatch, capsys):
+    from nextron_cloud import cli
+
+    signed = "https://r2.test/put?X-Amz-Signature=SECRETSIG"
+
+    def handler(request):
+        if request.url.host == "r2.test":
+            return httpx.Response(403, content=b"denied")
+        return httpx.Response(201, json={"id": "ds_1", "upload_url": signed, "upload_headers": {}})
+
+    make_client(handler)
+    monkeypatch.setenv("NEXTRON_API_KEY", "nk_test")
+    monkeypatch.setenv("NEXTRON_BASE_URL", "https://api.test")
+    (tmp_path / "d.jsonl").write_text(json.dumps({"prompt": "q", "completion": "a"}) + "\n")
+    with pytest.raises(SystemExit):
+        cli.main(["datasets", "upload", str(tmp_path / "d.jsonl")])
+    out = capsys.readouterr()
+    assert "SECRETSIG" not in out.out + out.err and "storage refused the upload: HTTP 403" in out.out
+
+
+def test_httpx_request_logs_drop_signed_queries(caplog):
+    import logging
+
+    import nextron_cloud  # noqa: F401  (installs the filter)
+
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        logging.getLogger("httpx").info('HTTP Request: %s %s "%s %d %s"', "GET",
+                                        httpx.URL("https://r2.test/m?X-Amz-Signature=SECRETSIG"), "HTTP/1.1", 200, "OK")
+        logging.getLogger("httpx").info('HTTP Request: %s %s "%s %d %s"', "GET",
+                                        httpx.URL("https://api.test/v1/jobs?after=3"), "HTTP/1.1", 200, "OK")
+    assert "SECRETSIG" not in caplog.text and "r2.test/m?<signed query removed>" in caplog.text
+    assert "/v1/jobs?after=3" in caplog.text
+
+
+@pytest.mark.parametrize("bad", ["../checkpoints/ck_1", "ds/./x", "%2e%2e", "a%2fb", "a\\b", "a#b", ".."])
+def test_an_id_cannot_change_the_route(make_client, bad):
+    sent = []
+    client = make_client(lambda request: (sent.append(request.url.path), httpx.Response(204))[1])
+    with pytest.raises(NexTronError, match="refusing the request path"):
+        client.datasets.delete(bad)
+    client.datasets.delete("ds_123")
+    assert sent == ["/v1/datasets/ds_123"]
 
 
 def test_nexcloud_alias_and_env_vars_with_nextron_fallback(monkeypatch):

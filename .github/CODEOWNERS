@@ -1,0 +1,6 @@
+# SDK code, tests, examples & skills
+*                       @peiyu-physion @zzf-physionlabs @pratham-physion
+
+# Release & CI workflows (PyPI publish)
+/.github/workflows/     @ljhnick @zzf-physionlabs
+/.github/CODEOWNERS     @ljhnick @zzf-physionlabs

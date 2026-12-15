@@ -23,7 +23,7 @@ up to 4 a sample, 500 MB each), as content parts:
     {"role": "user", "content": [{"type": "image", "image": "photos/cat.jpg"}, {"type": "text", "text": "What is this?"}]}
     {"role": "user", "content": [{"type": "video", "video": "clips/race.mp4"}, {"type": "text", "text": "Who wins?"}]}
 
-An image is a file path (relative to the JSONL file) or a base64 "data:" URI; OpenAI's {"type": "image_url",
+An image is a file path (relative to the JSONL file, inside its folder) or a base64 "data:" URI; OpenAI's {"type": "image_url",
 "image_url": {"url": ...}} is read the same way. A video is a file path. A URL is not fetched: download the file first.
 Uploading packs the image and video files with the samples (`write_bundle`).
 
@@ -66,13 +66,17 @@ import io
 import json
 import os
 import re
+import shutil
+import stat
 import struct
 import tarfile
 import tempfile
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
+
+from ._files import replaced
 
 Message = dict[str, str]
 
@@ -148,15 +152,16 @@ def _text(content: Any, images: list[str] | None = None, tags: bool = False) -> 
     return "".join(out)
 
 
-def read_image(source: str, base: Path) -> tuple[str, bytes]:
-    """("jpg" | "png", the file's bytes) of an image a sample names: a path relative to `base`, or a data: URI."""
+def read_image(source: str, base: Path, confine: bool = True) -> tuple[str, bytes]:
+    """("jpg" | "png", the file's bytes) of an image a sample names: a path relative to `base`, or a data: URI.
+    With `confine` (a sample's path) the file must be inside `base` (media_path)."""
     if source.startswith("data:"):
         try:
             data = base64.b64decode(source.split(",", 1)[1], validate=True)
         except (IndexError, ValueError):
             raise ValueError("has an image whose data: URI is not base64") from None
     else:
-        data = _read_file(source, base)
+        data = _read_file(source, base, confine, MAX_IMAGE_BYTES)
     kind = next((ext for magic, ext in IMAGE_TYPES.items() if data.startswith(magic)), None)
     if kind is None:
         raise ValueError(f"has an image that is neither JPEG nor PNG ({source[:60]}); convert it")
@@ -175,11 +180,11 @@ def read_image(source: str, base: Path) -> tuple[str, bytes]:
     return kind, data
 
 
-def read_video(source: str, base: Path) -> tuple[str, bytes]:
+def read_video(source: str, base: Path, confine: bool = True) -> tuple[str, bytes]:
     """("mp4", the file's bytes) of a video a sample names by a path relative to `base`, checked from its boxes."""
     if source.startswith("data:"):
         raise ValueError("has a video given as a data: URI; save it as an MP4 file and give the file's path")
-    data = _read_file(source, base)
+    data = _read_file(source, base, confine, MAX_VIDEO_BYTES)
     try:
         mp4_header(data)
     except (struct.error, StopIteration, ZeroDivisionError):   # a box cut short, missing, or a zero time scale
@@ -189,16 +194,38 @@ def read_video(source: str, base: Path) -> tuple[str, bytes]:
     return "mp4", data
 
 
-def read_media(kind: str, source: str, base: Path) -> tuple[str, bytes]:
-    """(file extension, bytes) of an image or a video (`kind` "image" or "video") a sample names."""
-    return read_video(source, base) if kind == "video" else read_image(source, base)
+def read_media(kind: str, source: str, base: Path, confine: bool = True) -> tuple[str, bytes]:
+    """(file extension, bytes) of an image or a video (`kind` "image" or "video") a sample names. `confine=False`
+    only for paths the caller gave itself, not ones read from a file."""
+    return read_video(source, base, confine) if kind == "video" else read_image(source, base, confine)
 
 
-def _read_file(source: str, base: Path) -> bytes:
+def media_path(source: str, base: Path) -> Path:
+    """The file a sample names, inside `base`: a relative path without "..", on any system. A dataset from elsewhere
+    cannot make the upload read other files of this computer, or a network share (\\\\host\\share on Windows)."""
+    windows = PureWindowsPath(source)
+    if (not source or PurePosixPath(source).is_absolute() or windows.drive or windows.root
+            or ".." in re.split(r"[\\/]", source)):
+        raise ValueError(f"names a file outside the JSONL file's folder ({source[:120]}); give a path inside it, "
+                         "without \"..\"")
+    return base / source
+
+
+def _read_file(source: str, base: Path, confine: bool = True, limit: int = MAX_VIDEO_BYTES) -> bytes:
+    """The file's bytes. Only a regular file is read (a pipe or a device would block or never end), and no more than
+    `limit` + 1 bytes of it. With `confine`, the file, links followed, must be inside `base`."""
     if "://" in source:
         raise ValueError(f"names a file by URL ({source[:60]}); download it and give the file's path")
+    file = media_path(source, base) if confine else base / source
     try:
-        return (base / source).read_bytes()
+        if confine and not file.resolve().is_relative_to(base.resolve()):
+            raise ValueError(f"names a link to a file outside the JSONL file's folder ({source[:120]})")
+        fd = os.open(file, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+        with os.fdopen(fd, "rb") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError(f"names something that is not a regular file: {source[:120]}")
+            return f.read(limit + 1)   # one byte over is enough for the caller to say the file is too large
     except OSError:
         raise ValueError(f"names a file that cannot be read: {source[:120]}") from None
 
@@ -371,7 +398,7 @@ def python_calls(source: str) -> list[tuple[str, dict[str, Any]]]:
     """Ai2's function_calls string, one Python call per line (get_weather(city="Paris")), as (name, arguments)."""
     try:
         tree = ast.parse(source.strip(), mode="exec")
-    except SyntaxError:
+    except (SyntaxError, RecursionError, MemoryError):   # MemoryError: the parser's own nesting limit
         raise ValueError(f"has function_calls that are not Python calls: {source[:80]!r}") from None
     calls = []
     for statement in tree.body:
@@ -381,15 +408,35 @@ def python_calls(source: str) -> list[tuple[str, dict[str, Any]]]:
             raise ValueError(f"has function_calls that are not name(key=value, ...) calls: {source[:80]!r}")
         try:
             kwargs = {str(k.arg): ast.literal_eval(k.value) for k in call.keywords}
-        except ValueError:
+            calls.append((ast.unparse(call.func), kwargs))
+        except (ValueError, RecursionError):
             raise ValueError(f"has function_calls whose arguments are not literal values: {source[:80]!r}") from None
-        calls.append((ast.unparse(call.func), kwargs))
     return calls
 
 
-HERMES_CALL = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.S)
-HERMES_TOOLS = re.compile(r"<tools>\s*(.*?)\s*</tools>", re.S)
-HERMES_RESPONSE = re.compile(r"^\s*<tool_response>\s*(.*?)\s*</tool_response>\s*$", re.S)
+def _tagged(text: str, tag: str) -> tuple[list[str], str]:
+    """Each <tag>...</tag> span's inner text, stripped, and `text` without the spans. Found with str.find, in linear
+    time: a regular expression rescans the rest of the text from every unclosed tag."""
+    opening, closing = f"<{tag}>", f"</{tag}>"
+    found, kept, at = [], [], 0
+    while (start := text.find(opening, at)) != -1:
+        end = text.find(closing, start + len(opening))
+        if end == -1:   # no closing tag after this one, so none after any later one either
+            break
+        found.append(text[start + len(opening):end].strip())
+        kept.append(text[at:start])
+        at = end + len(closing)
+    kept.append(text[at:])
+    return found, "".join(kept)
+
+
+def _tool_response(text: str) -> str:
+    """The inside of a result written as <tool_response>...</tool_response> (and nothing else); else the text."""
+    inner = text.strip()
+    opening, closing = "<tool_response>", "</tool_response>"
+    if len(inner) >= len(opening) + len(closing) and inner.startswith(opening) and inner.endswith(closing):
+        return inner[len(opening):-len(closing)].strip()
+    return text
 TOOL_SOURCE_ROLES = ("tool", "environment", "function", "observation", "function_call", "ipython")
 
 
@@ -422,17 +469,19 @@ def to_tool_chat(sample: dict[str, Any]) -> dict[str, Any]:
     if given:
         source = [{"role": "system", "content": given}] + source
     messages: list[dict[str, Any]] = []
-    calls_open: list[str] = []   # the last assistant message's call ids
-    pending: list[str] = []   # ... not answered yet
+    calls_open: set[str] = set()   # the last assistant message's call ids
+    pending: dict[str, None] = {}   # ... not answered yet, in order
+    names: set[str] = set()   # the tools' names, for `tools` as it was when counted
+    counted = -1
     for m in source:
         role = m.get("role")
         if role == "system":
             content = _text(m.get("content"))
-            hermes = HERMES_TOOLS.search(content)
+            hermes = _tagged(content, "tools")[0][:1]
             if m.get("functions"):   # Ai2: a JSON list after the system text
                 tools += tool_list(m["functions"])
             elif not tools and hermes:
-                found = hermes[1]
+                found = hermes[0]
                 try:
                     tools = tool_list(json.loads(found) if found.startswith("[") else [json.loads(line) for line in found.splitlines() if line.strip()])
                 except json.JSONDecodeError:
@@ -441,7 +490,7 @@ def to_tool_chat(sample: dict[str, Any]) -> dict[str, Any]:
             messages.append({"role": "system", "content": content})
         elif role == "user":
             messages.append({"role": "user", "content": _text(m.get("content"))})
-            calls_open = pending = []
+            calls_open, pending = set(), {}
         elif role in ("assistant", "function_call"):
             content = _text(m.get("content") or "") if role == "assistant" else ""
             calls: list[tuple[Any, ...]] = []   # (name, arguments, id?)
@@ -466,13 +515,14 @@ def to_tool_chat(sample: dict[str, Any]) -> dict[str, Any]:
                         raise ValueError('every tool call needs a "function" with "name" and "arguments"')
                     calls.append((function.get("name"), function.get("arguments"), call.get("id")))
             elif "<tool_call>" in content and tools:
-                for found in HERMES_CALL.findall(content):
+                bodies, rest = _tagged(content, "tool_call")
+                for found in bodies:
                     try:
                         call = json.loads(found)
                     except json.JSONDecodeError:
                         raise ValueError("has a <tool_call> that is not JSON") from None
                     calls.append((call.get("name"), call.get("arguments", call.get("parameters"))))
-                content = HERMES_CALL.sub("", content).strip()
+                content = rest.strip()
                 name = "Hermes tools"
             if role == "function_call" and messages and messages[-1]["role"] == "assistant" and "tool_calls" not in messages[-1]:
                 message: dict[str, Any] = messages.pop()   # its text came in the turn before
@@ -480,15 +530,18 @@ def to_tool_chat(sample: dict[str, Any]) -> dict[str, Any]:
                 message = {"role": "assistant", "content": content}
             if calls:
                 message["tool_calls"] = []
+                if counted != len(tools):
+                    names, counted = {t["function"]["name"] for t in tools}, len(tools)
                 for n, call in enumerate(calls):
                     function, args = call[0], call[1]
                     if not isinstance(function, str) or not function:
                         raise ValueError("has a tool call without a function name")
-                    if function not in {t["function"]["name"] for t in tools}:
+                    if function not in names:
                         raise ValueError(f'calls {function!r}, which is not in the sample\'s tools')
                     call_id = (call[2] if len(call) > 2 else None) or f"call_{len(messages)}_{n}"
                     message["tool_calls"].append({"id": str(call_id), "type": "function", "function": {"name": function, "arguments": arguments(args)}})
-                calls_open = pending = [c["id"] for c in message["tool_calls"]]
+                ids = [c["id"] for c in message["tool_calls"]]
+                calls_open, pending = set(ids), dict.fromkeys(ids)
             messages.append(message)
         elif role in TOOL_SOURCE_ROLES:
             if not messages or (messages[-1]["role"] != "tool" and "tool_calls" not in messages[-1]):
@@ -497,11 +550,11 @@ def to_tool_chat(sample: dict[str, Any]) -> dict[str, Any]:
             parts = isinstance(content, list) and all(isinstance(p, dict) and "type" in p for p in content)
             if not isinstance(content, str) and not parts:   # a result given as JSON
                 content = json.dumps(content, ensure_ascii=False)
-            content = HERMES_RESPONSE.sub(r"\1", _text(content))
-            call_id = m.get("tool_call_id") or (pending[0] if pending else None)
-            if call_id not in calls_open:
+            content = _tool_response(_text(content))
+            call_id = m.get("tool_call_id") or next(iter(pending), None)
+            if not isinstance(call_id, str) or call_id not in calls_open:
                 raise ValueError("has more tool results than tool calls, or one whose tool_call_id matches no call")
-            pending = [c for c in pending if c != call_id]
+            pending.pop(call_id, None)
             messages.append({"role": "tool", "tool_call_id": str(call_id), "content": content})
         else:
             raise ValueError('every message needs a "role": system, user, assistant or tool')
@@ -642,6 +695,8 @@ def _reply(value: Any, name: str) -> Message:
 def _prompt_of(chat: dict[str, Any], images: list[str] | None = None) -> list[Message]:
     """An RL or preference sample's prompt: the chat without its last message, the reply to its last user message."""
     messages = to_messages(chat, images)
+    if len(messages) < 2 or messages[-1]["role"] != "assistant" or messages[-2]["role"] != "user":
+        raise ValueError("has fields of two sample formats (e.g. prompt and conversations); keep one")
     if not messages[-2]["content"].strip():
         raise ValueError("needs a non-empty last user message: the prompt the model replies to")
     return messages[:-1]
@@ -680,6 +735,21 @@ def to_preference(sample: dict[str, Any]) -> dict[str, Any]:
 def to_sample(sample: Any, images: list[str] | None = None) -> dict[str, Any]:
     """The sample as the server stores it: {"messages"} for a chat, {"messages", "answer"} for RL, {"messages",
     "chosen", "rejected"} for DPO. `images`: as in `to_messages`, for a chat or RL."""
+    try:
+        return _to_sample(sample, images)
+    except RecursionError:
+        raise ValueError("is nested too deeply") from None
+
+
+def loads(line: str | bytes) -> Any:
+    """json.loads, with JSON nested too deeply for the parser as a ValueError like any other bad line."""
+    try:
+        return json.loads(line)
+    except RecursionError:
+        raise ValueError("is JSON nested too deeply") from None
+
+
+def _to_sample(sample: Any, images: list[str] | None) -> dict[str, Any]:
     if is_rl(sample):
         return to_rl(sample, images)
     if is_preference(sample):
@@ -710,22 +780,31 @@ def write_jsonl(samples: Iterable[Any], path: str | os.PathLike[str]) -> int:
     count = 0
     with_images = False
     tagged = None   # the first sample without images or videos whose text holds a media tag
-    with Path(path).open("w", encoding="utf-8") as out:
+    read = _MediaCache()
+    with replaced(path) as out:   # on an error the file is left as it was
         for number, sample in enumerate(samples, 1):
             try:
                 row, tag_error = _line(sample)
                 for _, _, kind, source in _media_parts(row):
-                    read_media(kind, source, Path(path).parent)
+                    read(kind, source, Path(path).parent)
                     with_images = True
+                out.write(_encoded(row))
             except ValueError as error:
                 raise ValueError(f"sample {number}: {error}") from None
             if tag_error and tagged is None:
                 tagged = f"sample {number}: {tag_error}"
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
             count += 1
-    if with_images and tagged:
-        raise ValueError(tagged)
+        if with_images and tagged:
+            raise ValueError(tagged)
     return count
+
+
+def _encoded(row: Any) -> bytes:
+    """A JSONL line as UTF-8. ValueError for text that is not (a lone surrogate, which JSON can hold)."""
+    try:
+        return (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("has text that is not valid Unicode (a lone surrogate)") from None
 
 
 @dataclass
@@ -751,6 +830,7 @@ def check_file(path: str | os.PathLike[str]) -> CheckResult:
         result.errors.append(f"the file is over {BUNDLE_MAX_BYTES // 1000**3} GB")
         return result
     unique: dict[str, int] = {}   # SHA-256 -> bytes of each image or video, packed once in a bundle
+    read = _MediaCache()
     references = 0   # characters of the samples that name images and videos; a bundle names each by its SHA-256
     kinds = set()
     tagged: list[str] = []   # lines without images or videos whose text holds a media tag: errors if the file has any
@@ -770,7 +850,7 @@ def check_file(path: str | os.PathLike[str]) -> CheckResult:
                 continue
             try:
                 found: list[str] = []
-                sample = json.loads(line)
+                sample = loads(line)
                 try:
                     row = to_sample(sample, found)
                 except _Tagged as error:
@@ -781,8 +861,8 @@ def check_file(path: str | os.PathLike[str]) -> CheckResult:
                         tagged.append(f"line {number}: {error}")
                 videos = 0
                 for _, _, kind, source in _media_parts(sample):
-                    _, data = read_media(kind, source, path.parent)
-                    unique[hashlib.sha256(data).hexdigest()] = len(data)
+                    _, sha, nbytes = read(kind, source, path.parent)
+                    unique[sha] = nbytes
                     references += len(source) - IMAGE_REF_CHARS
                     videos += kind == "video"
             except json.JSONDecodeError as error:
@@ -797,12 +877,14 @@ def check_file(path: str | os.PathLike[str]) -> CheckResult:
             replies = [row[k] for k in ("chosen", "rejected") if k in row]
             result.chars += sum(len(m["content"]) for m in row["messages"] + replies)
             kinds.add("rl" if "answer" in row else "preference" if "chosen" in row else "chat")
+            if len(unique) > BUNDLE_MAX_IMAGES:   # refused already: read no more files for it
+                break
     if result.images or result.videos:   # the upload is a bundle
         result.errors = sorted(result.errors + tagged, key=lambda error: int(error.split(":")[0].removeprefix("line ")))[:MAX_ERRORS]
         samples_bytes = size - references
         if len(unique) > BUNDLE_MAX_IMAGES:
-            result.errors.append(f"the file has {len(unique):,} different images and videos; a dataset takes at most "
-                                 f"{BUNDLE_MAX_IMAGES:,}")
+            result.errors.append(f"the file has more than {BUNDLE_MAX_IMAGES:,} different images and videos, the most a "
+                                 "dataset takes")
         if samples_bytes > MAX_FILE_BYTES:
             result.errors.append(f"the samples without their images and videos are over {MAX_FILE_BYTES // 1000**3} GB")
         elif samples_bytes + sum(unique.values()) > BUNDLE_MAX_BYTES:
@@ -823,6 +905,7 @@ def write_bundle(path: str | os.PathLike[str], out: str | os.PathLike[str]) -> i
     video named "sha256:...". Returns the number of files. ValueError names the first line that cannot be packed."""
     path = Path(path)
     packed: set[str] = set()
+    read = _MediaCache()
     with tarfile.open(out, "w") as tar, tempfile.TemporaryFile() as samples:
         def add(name: str, size: int, file: Any) -> None:
             info = tarfile.TarInfo(name)
@@ -834,22 +917,53 @@ def write_bundle(path: str | os.PathLike[str], out: str | os.PathLike[str]) -> i
                 line = raw.removeprefix(b"\xef\xbb\xbf").decode("utf-8").strip()
                 if not line:
                     continue
-                sample = json.loads(line)
+                try:
+                    sample = loads(line)
+                except ValueError as error:
+                    raise ValueError(f"line {number}: {error}") from None
                 for parts, i, kind, source in _media_parts(sample):
                     try:
-                        extension, data = read_media(kind, source, path.parent)
+                        extension, sha, _ = read(kind, source, path.parent)
                     except ValueError as error:
                         raise ValueError(f"line {number}: {error}") from None
-                    sha = hashlib.sha256(data).hexdigest()
-                    if sha not in packed:
+                    if sha not in packed:   # a file read before (read.data None) was packed then
+                        assert read.data is not None
                         packed.add(sha)
-                        add(f"{kind}s/{sha}.{extension}", len(data), io.BytesIO(data))
+                        add(f"{kind}s/{sha}.{extension}", len(read.data), io.BytesIO(read.data))
                     parts[i] = {"type": kind, kind: f"sha256:{sha}"}
                 samples.write(json.dumps(sample, ensure_ascii=False).encode() + b"\n")
         size = samples.tell()
         samples.seek(0)
         add("data.jsonl", size, samples)
     return len(packed)
+
+
+class _MediaCache:
+    """read_media for one pass over a file: a file named again (same file, same size and time) is not read again.
+    `data` holds the bytes of the last file read from disk, None when the answer came from the cache."""
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[Any, ...], tuple[str, str, int]] = {}
+        self.data: bytes | None = None
+
+    def __call__(self, kind: str, source: str, base: Path) -> tuple[str, str, int]:
+        """(extension, SHA-256, bytes) of the image or video."""
+        key: tuple[Any, ...] | None = None
+        if not source.startswith("data:"):
+            try:
+                info = media_path(source, base).stat()
+                key = (kind, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+            except (OSError, ValueError):
+                key = None   # read_media says why
+        if key is not None and key in self._seen:
+            self.data = None
+            return self._seen[key]
+        extension, data = read_media(kind, source, base)
+        self.data = data
+        answer = extension, hashlib.sha256(data).hexdigest(), len(data)
+        if key is not None:
+            self._seen[key] = answer
+        return answer
 
 
 def _note(result: CheckResult, error: str) -> None:
@@ -873,7 +987,22 @@ def read_rows(path: str | os.PathLike[str]) -> list[Any]:
             raise ValueError(f"{path.name} is not a JSON list of samples")
         return rows
     with path.open(encoding="utf-8-sig") as f:
-        return [json.loads(line) for line in f if line.strip()]
+        return [loads(line) for line in f if line.strip()]
+
+
+def _media_in(out: Path, file: Path, extension: str, sha: str) -> str:
+    """`file`'s path from `out`. A file outside `out` gets a hard link (or a copy) in out/media/, named by its SHA-256:
+    a JSONL file names only files inside its folder (media_path)."""
+    # resolved: ".." from a symlinked folder (/tmp on macOS) is not its parent in the path
+    target, root = file.resolve(), out.resolve()
+    if target.is_relative_to(root):
+        return target.relative_to(root).as_posix()
+    copy = out / "media" / f"{sha}.{extension}"
+    if not (copy.is_file() and not copy.is_symlink()):
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        with replaced(copy) as f, target.open("rb") as source:
+            shutil.copyfileobj(source, f)
+    return f"media/{copy.name}"
 
 
 def prepare_file(path: str | os.PathLike[str], out_dir: str | os.PathLike[str] = ".", *, val_fraction: float = 0.1,
@@ -882,7 +1011,8 @@ def prepare_file(path: str | os.PathLike[str], out_dir: str | os.PathLike[str] =
     """Convert a file to train.jsonl and val.jsonl in `out_dir`: rows in any accepted format, or user and assistant
     columns (`prompt_column`, several joined by a blank line when non-empty; `response_column`), e.g. of a CSV. With
     `answer_column` instead of `response_column`, the rows become RL samples (prompt + answer). Rows that cannot be
-    trained on are left out and counted. Samples with images or videos keep them, their paths rewritten for `out_dir`. Shuffled
+    trained on are left out and counted. Samples with images or videos keep them, their paths rewritten for `out_dir`
+    (a file outside it is linked or copied into out_dir/media/). Shuffled
     with `seed`; the validation set is `val_fraction` of the rows, at most 5,000."""
     import random
 
@@ -905,6 +1035,7 @@ def prepare_file(path: str | os.PathLike[str], out_dir: str | os.PathLike[str] =
     errors: list[str] = []
     skipped = 0
     out = Path(out_dir)
+    read = _MediaCache()
     for number, row in enumerate(rows, 1):
         try:
             if prompt_columns and target_column:
@@ -916,12 +1047,11 @@ def prepare_file(path: str | os.PathLike[str], out_dir: str | os.PathLike[str] =
             if system and isinstance(row, dict):
                 row = dict(row, system=system)
             line, tag_error = _line(row)
+            _encoded(line)   # a row that cannot be written is left out here, not found while writing
             for parts, i, kind, source in _media_parts(line):
-                read_media(kind, source, Path(path).parent)
+                extension, sha, _ = read(kind, source, Path(path).parent)
                 if not source.startswith("data:"):   # a path: train.jsonl may be in another folder
-                    # resolved: ".." from a symlinked folder (/tmp on macOS) is not its parent in the path
-                    file = os.path.relpath((Path(path).parent / source).resolve(), out.resolve())
-                    parts[i] = {"type": kind, kind: file}
+                    parts[i] = {"type": kind, kind: _media_in(out, Path(path).parent / source, extension, sha)}
             kept.append((number, line, tag_error))
             if any(_media_parts(line)):
                 with_images = True
@@ -941,10 +1071,21 @@ def prepare_file(path: str | os.PathLike[str], out_dir: str | os.PathLike[str] =
     n_val = min(round(len(samples) * val_fraction), VAL_MAX_SAMPLES) if val_fraction else 0
     out.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"skipped": skipped, "errors": errors}
-    for name, part in (("train", samples[n_val:]), ("val", samples[:n_val])):
-        target = out / f"{name}.jsonl"
-        target.unlink(missing_ok=True)  # never leave an earlier run's file behind to be uploaded by mistake
-        if part:
-            write_jsonl(part, target)
-            report[name] = {"path": str(target), "samples": len(part)}
+    staged = []
+    try:   # both splits are written in full before either replaces an earlier one (or the input itself)
+        for name, part in (("train", samples[n_val:]), ("val", samples[:n_val])):
+            if part:
+                fd, made = tempfile.mkstemp(dir=out, prefix=f".{name}.", suffix=".jsonl")
+                os.close(fd)
+                staged.append((name, Path(made), len(part)))
+                write_jsonl(part, made)
+        for name, file, count in staged:
+            os.replace(file, out / f"{name}.jsonl")
+            report[name] = {"path": str(out / f"{name}.jsonl"), "samples": count}
+    finally:
+        for _, file, _ in staged:
+            file.unlink(missing_ok=True)
+    for name in ("train", "val"):
+        if name not in report:   # never leave an earlier run's file behind to be uploaded by mistake
+            (out / f"{name}.jsonl").unlink(missing_ok=True)
     return report

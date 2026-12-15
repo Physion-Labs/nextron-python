@@ -22,8 +22,10 @@ An image or a video is a content part of a user message:
               {"role": "assistant", "content": "The red car."}]}
 ```
 
-- A file path relative to the JSONL file. An image may also be a base64 `data:` URI, or OpenAI's
-  `{"type": "image_url", "image_url": {"url": ...}}`. URLs are not fetched: download the file first.
+- A file path relative to the JSONL file, inside its folder: no absolute path, no `..`, no network share, no link
+  to a file outside the folder. A regular file only (not a pipe or a device). An image
+  may also be a base64 `data:` URI, or OpenAI's `{"type": "image_url", "image_url": {"url": ...}}`. URLs are not
+  fetched: download the file first.
 - In user messages only. Do not write `<image>`, `<video>` or `<audio>` in the text.
 - Audio is refused, and so is an `image(s)` / `video(s)` / `audio(s)` field beside the messages.
 
@@ -51,7 +53,7 @@ nextron-cloud jobs create --model qwen3.8-27b --dataset ds_... --param video_fps
 - `upload` sends each file once, up to 20 GB together. The server then decodes every file; one whose data is broken
   behind a good header makes the dataset `invalid`.
 - `datasets prepare` and `write_jsonl` keep samples with images or videos as they are (`prepare` rewrites the paths
-  for its output folder).
+  for its output folder, and links or copies a file from outside that folder into its `media/` folder).
 - A runnable example, data to trained model:
   [nextron-cookbook's `video_sft`](https://github.com/Physion-Labs/nexcloud-cookbook/tree/main/recipes/video_sft).
 
@@ -68,11 +70,12 @@ nextron-cloud jobs create --model qwen3.8-27b --dataset ds_... --param video_fps
 ## Image tokens
 
 A Qwen model reads an image at one token per 32 x 32 pixels, up to `image_tokens` an image: 512 by default (a 16:9
-screenshot is read at about 960 x 544). A full or LoRA job on `qwen4-35b-a3b`, `qwen3.8-27b`, `qwen3.6-35b-a3b`,
+screenshot is read at about 960 x 544). A full or LoRA job or an RL run on `qwen4-35b-a3b`, `qwen3.8-27b`, `qwen3.6-35b-a3b`,
 `qwen3.5-35b-a3b-base`, `qwen3.5-9b`, `qwen3.5-9b-base` or `qwen3.5-4b` can raise it:
 
 ```bash
 nextron-cloud jobs create --model qwen4-35b-a3b --dataset ds_... --param image_tokens=2048
+nextron-cloud rl start --model qwen4-35b-a3b --max-hours 2 --images --image-tokens 2048
 ```
 
 | `image_tokens` | a 1920 x 1080 image | a 1280 x 720 image |
@@ -82,7 +85,8 @@ nextron-cloud jobs create --model qwen4-35b-a3b --dataset ds_... --param image_t
 | 2048 | 2,042 (its full size) | 882 (its full size) |
 
 Small text and small targets (screenshots, documents) need it; it costs the tokens it adds. An image smaller than the
-setting takes what its own size needs. Not on DPO, RFT or RL runs.
+setting takes what its own size needs. An RL run from such a job should use the job's `image_tokens`, so it sees
+images at the detail it was trained on. Not on DPO or RFT.
 
 ## Video settings
 
@@ -130,7 +134,9 @@ Start an inference run from the completed job with `images=True` (CLI `inference
 it is ready ([inference.md](inference.md)). Then:
 
 - `connect(...).sample(...)`: images and videos as content parts, as in a dataset (`{"type": "image", "image":
-  "clock.png"}`, `{"type": "video", "video": "race.mp4"}`); the files are sent to the run first.
+  "clock.png"}`, `{"type": "video", "video": "race.mp4"}`); the files are sent to the run first. A path is relative
+  to `media_root` (`connect(id, media_root=...)`, default the working directory) and must be inside it;
+  `add_images(paths)` takes any path.
 - OpenAI base URL: an image as `{"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}`, an MP4 as
   `{"type": "video_url", "video_url": {"url": "data:video/mp4;base64,..."}}`, followed by the text question.
 

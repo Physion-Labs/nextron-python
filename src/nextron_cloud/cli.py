@@ -4,12 +4,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shlex
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
 from pydantic import BaseModel
 
 from ._client import APIError, NexTron, NexTronError
@@ -18,12 +21,22 @@ from .data import check_file, prepare_file
 from .types import TrainingParams, Wandb
 
 
+# Control characters (but tab and newline), DEL, C1 and bidirectional overrides: text from the server could otherwise
+# move the cursor, rewrite the screen or reorder what the terminal shows.
+_UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def _safe(text: str) -> str:
+    """`text` with every terminal control character written as \\uXXXX (also valid inside a JSON string)."""
+    return _UNSAFE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
 def _print(value: Any) -> None:
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json")
     elif isinstance(value, list):
         value = [v.model_dump(mode="json") if isinstance(v, BaseModel) else v for v in value]
-    print(json.dumps(value, indent=2, ensure_ascii=False))
+    print(_safe(json.dumps(value, indent=2, ensure_ascii=False)))
 
 
 def _value(text: str) -> Any:
@@ -92,7 +105,7 @@ def _report(client: NexTron, args: argparse.Namespace) -> Any:
                "training_minutes", "checkpoint_ready"]
     print("\t".join(columns))
     for row in rows:
-        print("\t".join("" if row[c] is None else str(row[c]) for c in columns))
+        print(_safe("\t".join("" if row[c] is None else str(row[c]) for c in columns)))
     return None
 
 
@@ -113,7 +126,7 @@ def _datasets_list(client: NexTron, args: argparse.Namespace) -> Any:
         tokens = stats.get("total", d.est_tokens)
         over = stats.get("over", {}).get(str(max_seq_len))
         row = [d.id, d.name, d.state, d.samples, d.validation, tokens, stats.get("max"), over]
-        print("\t".join("" if v is None else str(v) for v in row))
+        print(_safe("\t".join("" if v is None else str(v) for v in row)))
     return None
 
 
@@ -183,7 +196,7 @@ def _rl_start(client: NexTron, args: argparse.Namespace) -> Any:
                            max_grad_norm=args.max_grad_norm, grad_clip=False if args.no_grad_clip else None,
                            idle_timeout=args.idle_timeout, images=args.images, video_fps=args.video_fps,
                            video_max_frames=args.video_max_frames, video_frame_tokens=args.video_frame_tokens,
-                           from_job=args.from_job, lora_rank=args.lora_rank, lora_alpha=args.lora_alpha,
+                           image_tokens=args.image_tokens, from_job=args.from_job, lora_rank=args.lora_rank, lora_alpha=args.lora_alpha,
                            lora_save=args.lora_save, train_attn=False if args.no_train_attn else None,
                            train_mlp=False if args.no_train_mlp else None, with_optimizer=args.with_optimizer,
                            name=args.name, tags=args.tag)
@@ -197,7 +210,7 @@ def _rl_wait(client: NexTron, args: argparse.Namespace) -> Any:
         elapsed = time.monotonic() - started
         if elapsed - shown[0] >= 60:
             shown[0] = elapsed
-            print(f"{run.state}, {elapsed:.0f} s (loading the model takes 6-12 minutes, about 20 for a two-node model)", file=sys.stderr, flush=True)
+            print(_safe(f"{run.state}, {elapsed:.0f} s (loading the model takes 6-12 minutes, about 20 for a two-node model)"), file=sys.stderr, flush=True)
     return client.rl.wait(args.run_id, timeout=args.timeout, on_poll=progress)
 
 
@@ -205,7 +218,7 @@ def _rl_env(client: NexTron, args: argparse.Namespace) -> None:
     """Shell lines for `eval`. The key is not printed: the line refers to NEXCLOUD_API_KEY (or NEXTRON_API_KEY)."""
     url = client.rl.env(args.run_id)["TINKER_BASE_URL"]
     key_var = "NEXCLOUD_API_KEY" if os.environ.get("NEXCLOUD_API_KEY") else "NEXTRON_API_KEY"
-    print(f"export TINKER_BASE_URL={url}")
+    print(f"export TINKER_BASE_URL={shlex.quote(url)}")
     print(f'export TINKER_API_KEY="tml-${key_var}"')
 
 
@@ -233,7 +246,7 @@ def _inference_wait(client: NexTron, args: argparse.Namespace) -> Any:
             shown[0] = elapsed
             waiting = {"capacity": "waiting for free GPUs", "your_runs": "waiting for one of your jobs or runs to end"}
             note = waiting.get(run.waiting_for, "loading the model takes 3 to 5 minutes")
-            print(f"{run.state}, {elapsed:.0f} s ({note})", file=sys.stderr, flush=True)
+            print(_safe(f"{run.state}, {elapsed:.0f} s ({note})"), file=sys.stderr, flush=True)
     return client.inference.wait(args.run_id, timeout=args.timeout, on_poll=progress)
 
 
@@ -258,12 +271,12 @@ def _guide(args: argparse.Namespace) -> tuple[None, int]:
 
 def _events(client: NexTron, args: argparse.Namespace) -> None:
     for event in client.jobs.events(args.job_id, after=args.after, follow=args.follow, until=args.until):
-        print(json.dumps(event.model_dump(mode="json"), ensure_ascii=False), flush=True)
+        print(_safe(json.dumps(event.model_dump(mode="json"), ensure_ascii=False)), flush=True)
 
 
 def _logs(client: NexTron, args: argparse.Namespace) -> None:
     for line in client.jobs.logs(args.job_id, follow=args.follow):
-        print(line.line, flush=True)
+        print(_safe(line.line), flush=True)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -410,6 +423,7 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("--video-fps", type=_positive(float), help="video frames sampled a second (Qwen: 1, 2, 4, 8, 16; default 4)")
     cmd.add_argument("--video-max-frames", type=_positive(int), help="frames a video at most (default 40 on Qwen, 32 on Gemma)")
     cmd.add_argument("--video-frame-tokens", type=_positive(int), help="tokens a frame (Qwen: 256, 512, 900; default 512)")
+    cmd.add_argument("--image-tokens", type=_positive(int), help="tokens an image at most (Qwen: 512, 1024, 2048; default 512)")
     cmd.add_argument("--name", help="your label for the run")
     cmd.add_argument("--tag", action="append", help="a tag; repeat")
     cmd.add_argument("--yes", action="store_true", help="start the run; without it only the price is printed")
@@ -533,6 +547,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1)
     except (NexTronError, OSError, ValueError) as error:   # OSError, ValueError: a local file is missing or cannot be read
         _print({"error": str(error)})
+        sys.exit(1)
+    except httpx.HTTPError as error:   # the network failed; its text can hold a URL, so only its kind is printed
+        _print({"error": f"network error ({type(error).__name__}); run again"})
         sys.exit(1)
     if result is not None:
         _print(result)

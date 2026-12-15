@@ -112,7 +112,7 @@ All optional. "Model's" means the model's template: `GET /v1/models` shows it un
 | `val_dataset_id` | | a ready dataset of at most 5,000 samples; one with images or videos only when the training dataset has images (media.md) | full, lora |
 | `eval_steps` | about 10 evaluations | steps between validation passes | full, lora |
 | `video_fps`, `video_max_frames`, `video_frame_tokens` | the model's | media.md | full, lora, grpo |
-| `image_tokens` | 512 | 512, 1024 or 2048 on the Qwen models that take it (media.md) | full, lora |
+| `image_tokens` | 512 | 512, 1024 or 2048 on the Qwen models that take it (media.md) | full, lora, RL runs |
 | `reward` | | `boxed`, `exact`; required | grpo |
 | `num_generations` | 8 | 2-16 | grpo |
 | `max_completion_length` | 8192 | 256-8192 | grpo |
@@ -149,7 +149,7 @@ refused with the reason.
 | call | does |
 |---|---|
 | `POST /v1/training/sessions/estimate` `{"model", "max_hours"}` | `credits` held for `max_hours` (returned when the run stops; it pays for its tokens), `balance`, `enough` |
-| `POST /v1/training/sessions` | starts a run: `model`, `max_hours` (required), `max_context` (2,048 to `max_seq_len` of the model's `interactive` method; 65,536 if unset, or the model's limit if lower; 16,384 with `images`), `max_grad_norm`, `grad_clip`, `idle_timeout` (60-14,400 s), `lora_rank` (LoRA adapters instead of all weights; with it `lora_alpha`, `lora_save`, `train_attn`, `train_mlp`), `images`, `video_fps` / `video_max_frames` / `video_frame_tokens`, `name`, `tags` |
+| `POST /v1/training/sessions` | starts a run: `model`, `max_hours` (required), `max_context` (2,048 to `max_seq_len` of the model's `interactive` method; 65,536 if unset, or the model's limit if lower; 16,384 with `images`), `max_grad_norm`, `grad_clip`, `idle_timeout` (60-14,400 s), `lora_rank` (LoRA adapters instead of all weights; with it `lora_alpha`, `lora_save`, `train_attn`, `train_mlp`), `images`, `video_fps` / `video_max_frames` / `video_frame_tokens`, `image_tokens` (with `images`), `name`, `tags` |
 | `GET /v1/training/sessions`, `GET /v1/training/sessions/{id}` | `id`, `state` (`queued`, `starting`, `ready`, `closing`, `closed`, `failed`), `model`, `params`, `ready`, `token_prices`, `usage` (its tokens so far by kind), `close_requested`, `checkpoint`, `error`, `images` |
 | `POST /v1/training/sessions/{id}/close` | the run stops; the model is saved if it trained a step |
 | `POST /v1/training/sessions/{id}/images` `{"dataset_id"}` | gives a run started with `images` a dataset's images and videos (named `sha256:<hex>` in prompts) |
