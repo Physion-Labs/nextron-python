@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- `inference.wait` checks the run every 0.5 seconds instead of 2.
+
 ## 0.1.5
 
 - `inference.wait` checks the run every 2 seconds instead of 15, so it returns as soon as the run is ready.
