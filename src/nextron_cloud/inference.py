@@ -44,7 +44,7 @@ class Inference:
     def get(self, run_id: str) -> InferenceRun:
         return InferenceRun.model_validate(self._client._get(f"/v1/inference/{run_id}"))
 
-    def wait(self, run_id: str, *, timeout: float | None = None, poll_interval: float = 15,
+    def wait(self, run_id: str, *, timeout: float | None = None, poll_interval: float = 2,
              on_poll: Callable[[InferenceRun], None] | None = None) -> InferenceRun:
         """Wait until the model is loaded (3 to 5 minutes). NexTronError if the run ended instead."""
         def get() -> InferenceRun:

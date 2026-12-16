@@ -99,7 +99,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 |---|---|
 | `inference.estimate(job_id=None, model=None, max_hours)` | `RLEstimate`: as `rl.estimate` |
 | `inference.start(job_id=None, model=None, max_hours, idle_timeout=None, name=None, tags=None, images=False)` | `InferenceRun` in `queued`, serving the model of `job_id` or the base model `model` (one of the two); `images=True` lets prompts hold images and videos (inference.md) (the fields of `RLRun`; `params.job_id` for a job's model); 422 for a job that did not succeed or a model without inference, 410 for a job that finished more than 7 days ago |
-| `inference.get(id)`, `inference.list()`, `inference.wait(id, timeout=None, poll_interval=15, on_poll=None)`, `inference.stop(id, wait=False)` | as for RL runs |
+| `inference.get(id)`, `inference.list()`, `inference.wait(id, timeout=None, poll_interval=2, on_poll=None)`, `inference.stop(id, wait=False)` | as for RL runs |
 | `inference.connect(id, media_root=None)` | `LiveRun` with `sample` and `add_images` (`train` raises `NexTronError`); `media_root` as in `rl.connect` |
 | `inference.openai_base_url(id)` | the base URL for an OpenAI client; `api_key` is your NexCloud key |
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- `inference.wait` checks the run every 2 seconds instead of 15, so it returns as soon as the run is ready.
+
 ## 0.1.4
 
 - 0.1.3 with a test fixed for Python 3.14; 0.1.3 itself was not published to PyPI.
