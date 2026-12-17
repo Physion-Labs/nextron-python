@@ -32,13 +32,15 @@ inference.md.
 
 `GET /v1/models` returns, per model: `id`, `name`, `maker`, `params`, `active_params`, `architecture`, `input` (`text`,
 and `image` / `video` on the models that take them), `tools` (whether it trains on tool calls), `batch_size` (whether `params.batch_size` is taken),
-`validation_set`, `layouts` (`{id: {gpus, tokens_per_s_per_gpu, available, queued}}`) and `methods`:
+`validation_set`, `long_context` (null, or what a job may use once its longest sample, after `max_seq_len`, is over
+`samples_over` tokens: `methods`, `layouts`, `batch_size`, `max_tokens_per_gpu`, `validation_set`), `layouts`
+(`{id: {gpus, tokens_per_s_per_gpu, available, queued}}`) and `methods`:
 
 | method | fields |
 |---|---|
-| `full`, `lora` | `max_seq_len`, `layouts`, `price_per_mtok`, `defaults` (the optimizer and step settings a job trains with unless it sets them: `max_grad_norm` (0 = no clipping), `adam_beta1`, `adam_beta2`, `adam_epsilon`, and for `lora` `lora_rank`, `lora_alpha`, `lora_dropout`), for `lora` `lora_save` (`adapter` or `merged`, what a job saves unless it sets it), `max_tokens_per_gpu` (the largest `tokens_per_gpu`; null where the model trains with its tuned step) |
-| `dpo` | as above, plus `learning_rate` (the model's default) |
-| `grpo` | `max_seq_len` (prompt + completion), `max_prompt_len`, `max_completion_length`, `rewards` |
+| `full`, `lora` | `max_seq_len`, `layouts`, `price_per_mtok`, `learning_rate` (what a job trains with unless it sets one), `defaults` (the optimizer and step settings a job trains with unless it sets them: `max_grad_norm` (0 = no clipping), `adam_beta1`, `adam_beta2`, `adam_epsilon`, and for `lora` `lora_rank`, `lora_alpha`, `lora_dropout`), for `lora` `lora_save` (`adapter` or `merged`, what a job saves unless it sets it), `max_tokens_per_gpu` (the largest `tokens_per_gpu`; null where the model trains with its tuned step) |
+| `dpo` | as above; `learning_rate` is the model's own |
+| `grpo` | `max_seq_len` (prompt + completion), `max_prompt_len`, `max_completion_length`, `rewards`, `defaults` (as above: `max_grad_norm`, `adam_beta1`, `adam_beta2`, `adam_epsilon`) |
 | `grpo`, `interactive` (Serverless RL), `inference` | also `token_prices`: US cents per million tokens by kind (`prefill`, `cached_prefill`, `sample`, `train`) |
 | `interactive` (Serverless RL), `inference` | `max_seq_len` (a prompt and its reply), `layouts` |
 
@@ -84,12 +86,12 @@ All optional. "Model's" means the model's template: `GET /v1/models` shows it un
 | key | default | allowed | method |
 |---|---|---|---|
 | `train_type` | `"full"` | `full`, `lora`, `grpo`, `dpo` | |
-| `learning_rate` | 1e-5 (grpo 1e-6, dpo the model's) | > 0, up to 1e-3 | all |
+| `learning_rate` | 1e-5 (lora 1e-4, grpo 1e-6, dpo the model's) | > 0, up to 1e-3 | all |
 | `num_train_epochs` | 1 | 1-20 | full, lora, dpo |
 | `max_steps` | | 1-100,000; with epochs, whichever comes first; required for grpo (rounds) | all |
-| `lr_scheduler_type` | `"cosine"` | `cosine`, `linear`, `constant` | full, lora, dpo |
-| `warmup_ratio` | 0.03 | 0-0.5 | full, lora, dpo |
-| `weight_decay` | 0.1 | 0-1 | full, lora, dpo |
+| `lr_scheduler_type` | `"cosine"` (grpo `"constant"`) | `cosine`, `linear`, `constant`; `constant` has no warmup | all |
+| `warmup_ratio` | 0.03 (grpo 0) | 0-0.5; grpo: `warmup_ratio` x `max_steps` rounds, rounded down, and needs `linear` or `cosine` | all |
+| `weight_decay` | 0.1 (grpo 0) | 0-1 | all |
 | `max_seq_len` | the method's longest | 32768, 65536, 131072, 262144, 1048576, up to the method's | full, lora |
 | `seed` | 42 | 0 to 2^31-1 | all |
 | `max_grad_norm` | model's | 0 (no clipping) to 1e6 | all |
@@ -102,6 +104,7 @@ All optional. "Model's" means the model's template: `GET /v1/models` shows it un
 | `lora_alpha` | 64 | 1-2048 | lora |
 | `lora_dropout` | model's | 0-0.5 | lora |
 | `lora_save` | model's | `adapter` (peft adapters alone) or `merged` (the full model) | lora |
+| `train_attn`, `train_mlp` | true | false: no LoRA adapters on the attention / the MLP layers (Tinker's flags; not both false); on `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-9b-base`, `qwen3.8-27b`, `muse-glimmer-30b` | lora |
 | `train_vision` | false | `true` adds LoRA adapters to the vision encoder's linear layers; on models whose `input` lists `image` | lora |
 | `train_unembed` | false | `true` trains `embed_tokens` and `lm_head` as full parameters alongside LoRA (`modules_to_save`) | lora |
 | `train_norm` | false | `true` trains layer-norm weights as full parameters alongside LoRA (`modules_to_save`) | lora |
@@ -134,7 +137,7 @@ refused with the reason.
 | `GET /v1/training/jobs/{id}/events?after=&limit=` | `{events: [{seq, ts, type, data}], next_cursor}`: `job.state`, `training.step`, `training.validation`, `checkpoint.stage`, ...; poll with `after` = the last `seq` |
 | `GET /v1/training/jobs/{id}/metrics` | per step: `step`, `total_steps`, `loss`, `val_loss`, `lr`, `step_time_s`, `tokens_per_s_per_gpu`, `tokens_per_s_total`, `samples`, `real_tokens`, `trained_tokens`, `padding_tokens`, `ts` (grpo adds the reward fields) |
 | `GET /v1/training/jobs/{id}/logs?cursor=&limit=` | `{lines: [{seq, ts, line}], next_cursor}`; pass `next_cursor` back as `cursor` |
-| `GET /v1/training/jobs/{id}/billing` | `billing` (`held`, `settled`, `released`, `not_metered`), `held_credits`, `charged_credits`, `price_per_mtok`, `tokens_charged`, `settled_at` |
+| `GET /v1/training/jobs/{id}/billing` | also for an RL or inference run (`rl_...`, `inf_...`): `billing` (`held`, `settled`, `released`, `not_metered`), `held_credits`, `charged_credits`, `price_per_mtok`, `tokens_charged`, `settled_at`; a run billed by tokens has `token_prices`, and `usage_charged` once it is charged; one billed by time has `price_per_hour` and `seconds_charged`. While a run holds, the answer has `price_per_hour` (the hold's rate), `seconds_charged` null and `token_prices` |
 | `POST /v1/training/jobs/{id}/cancel` | queued: cancelled now; running: stops soon, no checkpoint; charged for the tokens trained |
 | `POST /v1/checkpoints` `{"model", "name", "files": [{"name", "bytes"}]}` | starts the upload of a model's weights (`.safetensors` files, plus `adapter_config.json` for a PEFT LoRA adapter): `id`, `part_bytes`. 403 until open to the organisation |
 | `POST /v1/checkpoints/{id}/parts` `{"name", "parts": [1, 2, ...]}` | `urls`: one to `PUT` each of those parts of the file to (`part_bytes` each, the last one shorter), good for 30 minutes |
@@ -143,6 +146,8 @@ refused with the reason.
 | `GET /v1/training/jobs/{id}/checkpoint` | `step`, `bytes`, `expires`, `files` (`name`, `bytes`, `sha256`, `url`: a 24-hour link). 409 while uploading, 410 after 30 days |
 | `GET /v1/training/jobs/{id}/manifest`, `.../export`, `.../trace`, `.../telemetry` | the sha256 manifest, the job record as a zip, a per-rank Chrome trace, GPU and host utilisation |
 | `GET /v1/training/jobs/{id}/rollouts`, `POST .../rollouts/{batch_id}/scores` `{"scores": [...]}` | remote-reward grpo: the batch waiting for scores, and its scores (rl.md) |
+| `POST /v1/training/jobs/{id}/exports` `{"target": "huggingface", "repo", "token", "private"}` or `{"target": "s3", "bucket", "prefix", "region", "endpoint_url", "access_key_id", "secret_access_key"}` | starts copying the checkpoint there (201): `id`, `state` `queued`, `target` without the credentials. 409 once the checkpoint is gone, 429 while this checkpoint's export or the organisation's limit of exports runs |
+| `GET /v1/training/jobs/{id}/exports` | every export of the job, oldest first: `id`, `state` (`queued`, `copying`, `done`, `failed`), `target`, `bytes_done`, `bytes_total`, `files` (`name`, `bytes`, `sha256`), `error` |
 
 ## Serverless RL runs
 

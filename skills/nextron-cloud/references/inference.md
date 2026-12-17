@@ -1,11 +1,60 @@
 # Inference
 
+## Serverless chat
+
+Call a base model with the same key you use for training. You can also replace `model=...` with
+`job_id="job_..."` to serve a saved model. Check the estimate and get approval for the cost before running.
+Use `client.inference.estimate(model="qwen3.8-27b", max_hours=1)` for the example below.
+
+```python
+from nexcloud import NexCloud
+
+with NexCloud() as client:
+    reply = client.chat.completions.create(
+        model="qwen3.8-27b",
+        messages=[{"role": "user", "content": "Why is the sky blue?"}],
+        max_tokens=256,
+    )
+    print(reply.choices[0].message.content)
+```
+
+`client.inference.serverless` is a shorter name for the same method. For streaming, consume the iterator
+inside the client context. The first iteration sends the request.
+
+```python
+with NexCloud() as client:
+    for chunk in client.inference.serverless(
+        model="qwen3.8-27b",
+        messages=[{"role": "user", "content": "Write a two-line poem about snow."}],
+        stream=True, temperature=0.7, max_tokens=256,
+    ):
+        for choice in chunk.choices:
+            print(choice.delta.content or "", end="", flush=True)
+```
+
+- Keep a client open across requests. Calls with the same model or job, `max_hours` and `idle_timeout`
+  share a run, even when several threads make the first call together. Separate clients create separate runs.
+  To attach media or use a separate OpenAI client, use the explicit run API below.
+- The first request waits for capacity and model loading. `startup_timeout` defaults to 600 seconds.
+  A startup failure triggers a stop request. Generation uses the client's HTTP timeout.
+- Pass chat options directly or in `extra_body`. For example, use `response_format` for structured replies.
+  Read token counts from `reply.usage`. A stream may include a final usage chunk with no choices.
+- Each run reserves balance and bills for tokens. The default idle timeout is 120 seconds.
+  `max_hours` (default 1) limits **each run**. After expiry the next request can start a new run with a
+  new balance hold. The SDK can queue a prompt while the model loads. It only resubmits after confirmed
+  withdrawal of an unclaimed request or a pre-dispatch rejection by an expired run. A network failure or interrupted stream propagates to the caller.
+- Finish requests before closing the client. Leaving the context or calling `client.close()` requests a stop
+  for runs started by this helper. Runs started with `inference.start` remain under your control.
+
+## Managing runs explicitly
+
 An inference run serves the model a training job or an RL run saved, on the GPUs of the cluster that trained it: try
 a fine-tune right after training, and download it (checkpoints.md) only when it is good. A job's model stays there for
 7 days after training. `--job rl_.../<name>` serves what an RL run saved under a name (serverless-rl.md, "Saves during
 a run"), also while that run is still open. Billed by its tokens, like an RL run's sampling: prompt tokens read, cached prompt tokens and
 generated tokens, at the model's `token_prices` (`inference start` without `--yes` prints them; an answer's `usage`
-names its cached prompt tokens); loading the model and idle time are not billed. A run stops itself after `--max-hours`, or
+names its cached prompt tokens); loading the model and idle time are not billed. `nextron-cloud jobs billing inf_...`
+(`jobs.billing(id)` in Python) shows what the run holds and, once it has ended, what it was charged. A run stops itself after `--max-hours`, or
 after `--idle-timeout` seconds without a request (default 1800).
 
 An organisation has two inference runs at once: a third stays `queued` until one of them stops. A queued run's

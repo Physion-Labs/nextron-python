@@ -14,8 +14,8 @@ import httpx
 
 from ._client import APIError, NexTronError, poll, storage_client
 from ._files import open_private, replaced
-from .types import (Billing, Checkpoint, Estimate, Event, Job, LogLine, MetricPoint, Progress, RolloutBatch, TrainingParams,
-                    Wandb)
+from .types import (Billing, Checkpoint, CheckpointExport, Estimate, Event, Job, LogLine, MetricPoint, Progress, RolloutBatch,
+                    TrainingParams, Wandb)
 
 if TYPE_CHECKING:
     from ._client import NexTron
@@ -192,6 +192,50 @@ class Jobs:
                 os.replace(partial, path)   # replaces whatever is at the name (a link too), never writes through it
         return dest
 
+    def export_checkpoint_huggingface(self, job_id: str, repo: str, *, token: str, private: bool = True) -> CheckpointExport:
+        """Start copying the checkpoint to your Hugging Face repo `owner/name` (made, private unless `private=False`,
+        if it does not exist). `token`: a Hugging Face token that can write to it, used for this copy only and never
+        returned. Follow it with `wait_checkpoint_export`."""
+        return self._start_export(job_id, {"target": "huggingface", "repo": repo, "token": token, "private": private}, [token])
+
+    def export_checkpoint_s3(self, job_id: str, bucket: str, *, access_key_id: str, secret_access_key: str, prefix: str = "",
+                             region: str | None = None, endpoint_url: str | None = None) -> CheckpointExport:
+        """Start copying the checkpoint's files to `s3://bucket/prefix`. `region` defaults to us-east-1; `endpoint_url`
+        (https) is for an S3-compatible store. The keys are used for this copy only and never returned. Follow it with
+        `wait_checkpoint_export`."""
+        body: dict[str, Any] = {"target": "s3", "bucket": bucket, "prefix": prefix, "access_key_id": access_key_id,
+                                "secret_access_key": secret_access_key}
+        if region:
+            body["region"] = region
+        if endpoint_url:
+            body["endpoint_url"] = endpoint_url
+        return self._start_export(job_id, body, [access_key_id, secret_access_key])
+
+    def checkpoint_exports(self, job_id: str) -> builtins.list[CheckpointExport]:
+        """Every copy of the job's checkpoint to Hugging Face or S3, oldest first, with its state and bytes copied."""
+        return [CheckpointExport.model_validate(x) for x in self._client._get(f"/v1/training/jobs/{job_id}/exports")]
+
+    def wait_checkpoint_export(self, job_id: str, export_id: str, *, timeout: float | None = None, poll_interval: float = 30,
+                               on_poll: Callable[[CheckpointExport], None] | None = None) -> CheckpointExport:
+        """Wait until the copy is over: done or failed (`error` says why). A failed one is returned, not raised.
+        `on_poll` is called with each state read."""
+        def get() -> CheckpointExport:
+            found = next((e for e in self.checkpoint_exports(job_id) if e.id == export_id), None)
+            if found is None:
+                raise NexTronError(f"{job_id} has no export {export_id}")
+            if on_poll:
+                on_poll(found)
+            return found
+        return poll(get, lambda e: e.done, timeout, poll_interval)
+
+    def _start_export(self, job_id: str, body: dict[str, Any], secrets: builtins.list[str]) -> CheckpointExport:
+        """Not retried: a second request would start a second copy, or be refused while the first runs."""
+        try:
+            return CheckpointExport.model_validate(self._client._post(f"/v1/training/jobs/{job_id}/exports", body))
+        except APIError as error:
+            _scrub(error, secrets)   # the server's validation error repeats what was sent, the token or keys too
+            raise
+
     def export(self, job_id: str, dest: str | os.PathLike[str]) -> Path:
         """Save the job's record as a zip: config, logs, metrics, GPU telemetry and the manifest."""
         dest = Path(dest)
@@ -218,6 +262,23 @@ def _checkpoint_settled(job: Job) -> bool:
     run that trained no step), or its checkpoint was deleted before the upload."""
     deleted = (job.checkpoint or {}).get("status") == "deleted"
     return job.checkpoint_ready or (job.done and (job.state != "succeeded" or job.checkpoint is None or deleted))
+
+
+def _scrub(error: APIError, secrets: list[str]) -> None:
+    """Replace every secret in the error's message and body."""
+    def clean(value: Any) -> Any:
+        if isinstance(value, str):
+            for secret in secrets:
+                if secret:
+                    value = value.replace(secret, "[redacted]")
+            return value
+        if isinstance(value, dict):
+            return {clean(k): clean(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [clean(v) for v in value]
+        return value
+    error.message, error.body = clean(error.message), clean(error.body)
+    error.args = tuple(clean(arg) for arg in error.args)
 
 
 def _draft(model: str, dataset_id: str, layout: str, params: TrainingParams | None) -> dict[str, Any]:

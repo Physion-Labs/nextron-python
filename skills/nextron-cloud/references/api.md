@@ -16,7 +16,7 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | call | returns |
 |---|---|
 | `client.me()` | `org` (`id`, `name`, `role`, `credits`: the balance in US cents), `orgs` (every organisation of the login; no balance), `billing` (`prices`: `{model: {method: cents_per_million_tokens}}`, possibly including retired models; `checkout`, `min_cents`, `max_cents`: website top-ups) |
-| `client.models()` | `list[ModelInfo]`, live: `id`, `name`, `input` (`text`, and `image` / `video` on the models that take them), `tools` (trains on tool calls), `methods` (`max_seq_len`, `layouts`, `price_per_mtok`, `defaults`, `max_tokens_per_gpu`), `layouts` (`gpus`, `tokens_per_s_per_gpu`, `available`, `queued`), `batch_size`, `validation_set` |
+| `client.models()` | `list[ModelInfo]`, live: `id`, `name`, `input` (`text`, and `image` / `video` on the models that take them), `tools` (trains on tool calls), `methods` (`max_seq_len`, `layouts`, `price_per_mtok`, `learning_rate`, `defaults`, `max_tokens_per_gpu`), `layouts` (`gpus`, `tokens_per_s_per_gpu`, `available`, `queued`), `batch_size`, `validation_set`, `long_context` (`samples_over`, `methods`, `layouts`, `batch_size`, `max_tokens_per_gpu`, `validation_set`, or None) |
 | `client.layouts()` | every GPU setup: `id`, `name`, `nodes`, `gpus`, `models`, `tokens_per_s` (per GPU, per model), `available`, `queued`, `coming_soon`. Prefer `models()`, which gives the same per model and method |
 
 ## Datasets
@@ -55,6 +55,9 @@ connections. Reads, job creation and cancel are retried on connection errors and
 | `checkpoints.list()`, `checkpoints.get(id)`, `checkpoints.delete(id)` | uploaded checkpoints: `state`, `bytes`, `expires` (30 days after upload) |
 | `jobs.download_checkpoint(id, dest, include=None)` | downloads into `dest` (only files matching the `include` globs), resumes partial files, checks each sha256; 409 while uploading |
 | `jobs.export(id, dest)` | the job record as a zip |
+| `jobs.export_checkpoint_huggingface(id, repo, token=, private=True)` | starts copying the checkpoint to a Hugging Face repo (made if missing): `CheckpointExport` (`id`, `state` `queued`/`copying`/`done`/`failed`, `target`, `bytes_done`, `bytes_total`, `files`, `error`, `done`); the token is never returned (checkpoints.md) |
+| `jobs.export_checkpoint_s3(id, bucket, access_key_id=, secret_access_key=, prefix="", region=None, endpoint_url=None)` | the same to an S3 bucket or S3-compatible store |
+| `jobs.checkpoint_exports(id)`, `jobs.wait_checkpoint_export(id, export_id, timeout=None, poll_interval=30, on_poll=None)` | every copy of the checkpoint, oldest first; until one is `done` or `failed` (returned, not raised) |
 | `jobs.manifest(id)`, `jobs.trace(id)`, `jobs.telemetry(id)` | sha256 manifest (bytes), per-rank Chrome trace (bytes), GPU/host utilisation (dict) |
 
 ## Data helpers
@@ -97,8 +100,9 @@ connections. Reads, job creation and cancel are retried on connection errors and
 
 | Call | Returns |
 |---|---|
+| `chat.completions.create(messages, model=None, job_id=None, stream=False, max_hours=1, idle_timeout=120, startup_timeout=600, extra_body=None, **options)` | Keyword arguments only. Alias `inference.serverless`. Give one of `model` and `job_id`. Returns a `ChatCompletion` or, with `stream=True`, an iterator of `ChatCompletionChunk`. Starts a billable run on demand. When the run advertises `queue_chat`, the client can send its prompt during startup. The client reuses it until expiry or close (inference.md). |
 | `inference.estimate(job_id=None, model=None, max_hours)` | `RLEstimate`: as `rl.estimate` |
-| `inference.start(job_id=None, model=None, max_hours, idle_timeout=None, name=None, tags=None, images=False)` | `InferenceRun` in `queued`, serving the model of `job_id` or the base model `model` (one of the two); `images=True` lets prompts hold images and videos (inference.md) (the fields of `RLRun`; `params.job_id` for a job's model); 422 for a job that did not succeed or a model without inference, 410 for a job that finished more than 7 days ago |
+| `inference.start(job_id=None, model=None, max_hours, idle_timeout=None, name=None, tags=None, images=False, serverless=False)` | With `serverless=True`, request faster startup for short chats where available. This can reduce throughput for long prompts. Returns an `InferenceRun` in `queued`, serving the model of `job_id` or the base model `model` (one of the two); `images=True` lets prompts hold images and videos (inference.md) (the fields of `RLRun`; `params.job_id` for a job's model); 422 for a job that did not succeed or a model without inference, 410 for a job that finished more than 7 days ago |
 | `inference.get(id)`, `inference.list()`, `inference.wait(id, timeout=None, poll_interval=0.5, on_poll=None)`, `inference.stop(id, wait=False)` | as for RL runs |
 | `inference.connect(id, media_root=None)` | `LiveRun` with `sample` and `add_images` (`train` raises `NexTronError`); `media_root` as in `rl.connect` |
 | `inference.openai_base_url(id)` | the base URL for an OpenAI client; `api_key` is your NexCloud key |
@@ -132,6 +136,9 @@ nextron-cloud jobs create   --model M --dataset ID [--layout L] [--param KEY=VAL
                             [--wandb-project P [--wandb-run-name R]]   (W&B key from WANDB_API_KEY)
 nextron-cloud jobs list [--tag T] | get ID | wait ID | progress ID | billing ID | metrics ID | cancel ID | logs ID [--follow]
 nextron-cloud jobs events ID [--after SEQ] [--follow] [--until training|checkpoint]
+nextron-cloud jobs export-checkpoint ID (--huggingface OWNER/NAME [--public] | --s3 BUCKET [--prefix P] [--region R] [--endpoint-url URL]) [--wait]
+                                     (token from HF_TOKEN, keys from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, else a hidden prompt)
+nextron-cloud jobs checkpoint-exports ID | wait-checkpoint-export ID EXPORT_ID
 nextron-cloud jobs serve-rewards ID FILE.py:FUNCTION     # remote-reward GRPO: score until training is over
 nextron-cloud jobs wait-checkpoint ID | checkpoint ID | download ID DEST [--include GLOB ...] | export ID DEST
 nextron-cloud rl start --model M --max-hours H [--max-context T] [--max-grad-norm G] [--no-grad-clip] [--idle-timeout S] [--images]

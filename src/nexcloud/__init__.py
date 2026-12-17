@@ -10,7 +10,7 @@ from nextron_cloud import (
     Episode,
     Estimate,
     Event,
-    InferenceRun,
+    InferenceRun, ChatCompletion, ChatCompletionChunk,
     Job,
     Layout,
     LiveRun,
@@ -48,7 +48,7 @@ __all__ = [
     "Account", "Org", "Layout", "Dataset", "Job", "Estimate",
     "MetricPoint", "LogLine", "Event", "Progress", "Billing",
     "ModelInfo", "ModelMethod", "ModelLayout", "Checkpoint", "CheckpointFile", "UploadedCheckpoint",
-    "RolloutBatch", "RLRun", "InferenceRun", "RLEstimate", "TrainingParams", "Wandb",
+    "RolloutBatch", "RLRun", "InferenceRun", "ChatCompletion", "ChatCompletionChunk", "RLEstimate", "TrainingParams", "Wandb",
     "LiveRun", "Sample", "SampleBatch", "Episode", "TrainStep", "RLStep", "RLRollouts",
     "CheckResult", "check_file", "to_messages", "write_jsonl", "__version__",
 ]

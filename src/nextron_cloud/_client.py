@@ -118,11 +118,13 @@ class NexTron:
         from .jobs import Jobs
         from .inference import Inference
         from .rl import RL
+        from .serverless import Chat
         from .support import Support
         self.datasets = Datasets(self)
         self.checkpoints = Checkpoints(self)
         self.jobs = Jobs(self)
         self.rl = RL(self)
+        self.chat = Chat(self)
         self.inference = Inference(self)
         self.support = Support(self)
 
@@ -139,13 +141,22 @@ class NexTron:
         return [Layout.model_validate(x) for x in self._get("/v1/layouts")]
 
     def close(self) -> None:
-        self._http.close()
+        try:
+            self.chat.completions.close()
+        finally:
+            self._http.close()
 
     def __enter__(self) -> NexTron:
         return self
 
     def __exit__(self, *exc: object) -> None:
-        self.close()
+        try:
+            self.close()
+        except NexTronError as error:
+            if not exc or exc[0] is None:
+                raise
+            # A cleanup error should not hide the original failure.
+            logging.getLogger(__name__).warning("%s", error)
 
     def _request(self, method: str, path: str, *, retry: bool | None = None, **kwargs: Any) -> httpx.Response:
         """Send one request. GETs, and POSTs the caller marks safe to repeat, are retried on a dropped connection or a

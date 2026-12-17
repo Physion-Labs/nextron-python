@@ -21,6 +21,42 @@ client.jobs.download_checkpoint(job_id, f"checkpoints/{job_id}")
 - Kept **30 days** after training; afterwards `checkpoint` raises 410. Links last 24 hours; call again for new ones.
 - 409 means it is still uploading (`job.checkpoint["status"] == "uploading"`); wait.
 
+## Copy to Hugging Face or S3
+
+NexCloud can copy the checkpoint straight to the owner's Hugging Face repo or S3 bucket, without downloading it
+first. This is not `jobs.export` / `jobs export`, which save the job's record as a zip.
+
+```bash
+# token from HF_TOKEN; without it, a hidden prompt
+nextron-cloud jobs export-checkpoint job_... --huggingface owner/name [--public] --wait
+# keys from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY; without them, hidden prompts
+nextron-cloud jobs export-checkpoint job_... --s3 my-bucket --prefix runs/1/ [--region eu-west-1] [--endpoint-url https://...] --wait
+nextron-cloud jobs checkpoint-exports job_...            # every copy of this checkpoint, with its state
+nextron-cloud jobs wait-checkpoint-export job_... exp_...
+```
+
+```python
+export = client.jobs.export_checkpoint_huggingface(job_id, "owner/name", token=os.environ["HF_TOKEN"])
+export = client.jobs.export_checkpoint_s3(job_id, "my-bucket", prefix="runs/1/", access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+                                          secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"])
+export = client.jobs.wait_checkpoint_export(job_id, export.id)    # state "done" or "failed"; `error` says why
+client.jobs.checkpoint_exports(job_id)                            # every copy, oldest first
+```
+
+- **Credentials:** a Hugging Face token that can write to the repo, or an access key pair that can write to the
+  bucket. They are used for this one copy and never shown again. The SDK sends only what is passed to it. The CLI has
+  no flag for them, so they stay out of shell history. Temporary AWS keys (with `AWS_SESSION_TOKEN`) do not work.
+  Do not print, log or save the owner's token or keys, and do not ask for them in chat. The owner sets the variable.
+- **Hugging Face:** the files go to the repo's root in one commit. A repo that does not exist is made, private unless
+  `private=False` (`--public`).
+- **S3:** each file goes to `prefix` + its name. `region` defaults to us-east-1. `endpoint_url` (https, a public
+  address) is for an S3-compatible store.
+- `state` goes `queued` → `copying` → `done` or `failed`. `bytes_done` of `bytes_total` shows progress. `files` lists
+  each file written with its sha256, checked against the checkpoint's list.
+- The copy runs on NexCloud's side, so the script does not have to stay open while it runs.
+- One export of a checkpoint runs at a time, and an organisation has a limit on how many run at once: more is 429.
+  Once the checkpoint is gone (30 days after training), it is 409.
+
 ## What it is
 
 A Hugging Face model directory in bf16: `config.json`, `generation_config.json`, `model-*.safetensors` with

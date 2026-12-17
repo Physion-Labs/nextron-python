@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ._client import NexTronError, poll
+from ._client import APIError, NexTronError, poll
 from .live import LiveRun
 from .types import InferenceRun, RLEstimate
 
@@ -21,6 +21,7 @@ class Inference:
 
     def __init__(self, client: NexTron):
         self._client = client
+        self.serverless = client.chat.completions.create
 
     def estimate(self, *, job_id: str | None = None, model: str | None = None, max_hours: float) -> RLEstimate:
         """What `max_hours` would hold (the run pays for its tokens and the rest is returned); free. `job_id` or `model` as in `start`."""
@@ -29,13 +30,23 @@ class Inference:
             "/v1/inference/estimate", {k: v for k, v in body.items() if v is not None}, retry=True))
 
     def start(self, *, job_id: str | None = None, model: str | None = None, max_hours: float, idle_timeout: int | None = None,
-              name: str | None = None, tags: builtins.list[str] | None = None, images: bool = False) -> InferenceRun:
+              name: str | None = None, tags: builtins.list[str] | None = None, images: bool = False, serverless: bool = False) -> InferenceRun:
         """Serve the model of `job_id` (a training job or RL run that succeeded, or `<RL run>/<name>`: what a run saved
         under a name, `rl.saves`), or the base model `model` (one whose `methods`
         list `inference`); give one of the two. The run stops itself after `max_hours`, or after `idle_timeout` seconds
-        without a request (1800)."""
+        without a request (1800). `serverless` requests the low startup latency profile used by on-demand chat."""
         settings = {"job_id": job_id, "model": model, "images": images or None, "idle_timeout": idle_timeout, "name": name, "tags": tags}
         body = {"max_hours": max_hours} | {k: v for k, v in settings.items() if v is not None}
+        if serverless:
+            try:
+                return InferenceRun.model_validate(self._client._post("/v1/inference", {**body, "serverless": True}))
+            except APIError as error:
+                # Retry only a definitive validation refusal on an older API.
+                details = error.body.get("detail") if isinstance(error.body, dict) else None
+                if not (error.status_code == 422 and isinstance(details, list) and len(details) == 1
+                        and isinstance(details[0], dict) and details[0].get("type") == "extra_forbidden"
+                        and details[0].get("loc") == ["body", "serverless"]):
+                    raise
         return InferenceRun.model_validate(self._client._post("/v1/inference", body))
 
     def list(self) -> list[InferenceRun]:

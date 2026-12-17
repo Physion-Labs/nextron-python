@@ -20,3 +20,4 @@ jobs:
       - run: uv sync --frozen --python ${{ matrix.python }}
       - run: uv run mypy
       - run: uv run pytest
+      - run: uv build --build-constraints build-constraints.txt --require-hashes   # as publish.yml does

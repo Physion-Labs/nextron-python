@@ -1,5 +1,39 @@
 # Changelog
 
+<!-- towncrier release notes start -->
+
+## [0.2.0] - 2026-12-17
+
+### Serverless inference
+
+- Call `client.chat.completions.create` or `client.inference.serverless` with a base model
+  (`model`) or a trained checkpoint (`job_id`). The first request starts inference automatically.
+  Use `stream=True` for incremental replies. See the [chat examples](skills/nextron-cloud/references/inference.md).
+- The SDK can queue your first prompt while the model loads on supported servers. If you manage
+  runs yourself, `client.inference.start(..., serverless=True)` requests the same fast startup profile.
+- Calls on one client share a run when the model or job, `max_hours` and `idle_timeout` match.
+  Each new run reserves balance and bills for tokens. Defaults are 120 seconds idle and one hour
+  per run. Closing the client requests a stop only for runs the chat helper started.
+
+### Checkpoint exports
+
+- Copy a checkpoint to Hugging Face or S3 with `jobs.export_checkpoint_huggingface` or
+  `jobs.export_checkpoint_s3`. Track the transfer with `jobs.checkpoint_exports` or
+  `jobs.wait_checkpoint_export`. The CLI equivalents are `jobs export-checkpoint`,
+  `jobs checkpoint-exports` and `jobs wait-checkpoint-export`. The existing `jobs.export`
+  still saves the job record. See the [export guide](skills/nextron-cloud/references/checkpoints.md).
+
+### Training and model metadata
+
+- Inspect `ModelInfo.long_context` for restrictions on long samples and method defaults for
+  learning rates. The default learning rate is `1e-4` for LoRA and `1e-5` for full training.
+- The [training guide](skills/nextron-cloud/references/training.md) explains how to target attention
+  or MLP layers with `train_attn` and `train_mlp` on supported models.
+- The [managed GRPO guide](skills/nextron-cloud/references/rl.md) covers `lr_scheduler_type`,
+  `warmup_ratio`, `weight_decay` and `max_grad_norm`.
+- Use `jobs.billing(id)` to check the cost of [inference](skills/nextron-cloud/references/inference.md)
+  and [RL runs](skills/nextron-cloud/references/serverless-rl.md).
+
 ## 0.1.6
 
 - `inference.wait` checks the run every 0.5 seconds instead of 2.

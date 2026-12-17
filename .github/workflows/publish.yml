@@ -11,17 +11,17 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
+  # Tests and the build run without the PyPI token; only the publish job below gets it.
+  build:
     if: github.repository == 'Physion-Labs/nextron-python'
     runs-on: ubuntu-latest
-    environment: pypi-publish
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: v${{ inputs.version }}   # exactly the release tag, whatever branch the run was started from
+          # Fully qualified: a short name would check out a branch of the same name before the tag.
+          ref: refs/tags/v${{ inputs.version }}
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
       - name: The version asked for is the version in the code
         env:
@@ -29,10 +29,16 @@ jobs:
         run: |
           have=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/nextron_cloud/_version.py)
           [ "$have" = "$WANT" ] || { echo "::error::the code is $have, asked to publish $WANT"; exit 1; }
-      - run: uv sync --frozen
-      - run: uv run mypy
-      - run: uv run pytest
-      - run: uv build
+          [ "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/v$WANT^{commit}")" ] || { echo "::error::HEAD is not tag v$WANT"; exit 1; }
+          echo "Building v$WANT from commit $(git rev-parse HEAD). The publish job uploads exactly this build." >> "$GITHUB_STEP_SUMMARY"
+      # Build first, with the hash-pinned backend. Nothing else in this job runs a build backend: the
+      # project is not installed editable; the tests run against the built wheel.
+      - name: Build
+        run: uv build --build-constraints build-constraints.txt --require-hashes
+      - run: uv sync --frozen --no-install-project
+      - run: uv pip install dist/*.whl
+      - run: uv run --no-sync mypy
+      - run: uv run --no-sync pytest
       - name: The wheel and sdist carry the package, the license and the guide, and nothing else
         run: |
           python3 - <<'PY'
@@ -49,6 +55,23 @@ jobs:
           assert tops <= allowed, f"{sdist} ships {sorted(tops - allowed)}"
           print(wheel, sdist, "ok")
           PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi-publish
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           attestations: true

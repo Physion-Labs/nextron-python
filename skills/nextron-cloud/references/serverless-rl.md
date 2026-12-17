@@ -34,6 +34,7 @@ training step trains (a forward pass that only scores counts as `train`). A loop
 every turn has most of its prompt tokens counted as `cached_prefill`: 75-90% in three agent runs of `qwen3.8-27b`
 (2026-12-09). Runs of `qwen4-35b-a3b` read every prompt in full and count none. Starting holds `credits` for `--max-hours`;
 when the run stops, the hold is returned and its tokens are charged. `rl.get(id).usage` is its tokens so far by kind.
+`nextron-cloud jobs billing rl_...` (`jobs.billing(id)` in Python) shows what the run holds and, once it has ended, what it was charged.
 Loading the model and idle time are not billed.
 
 ## Your loop with this SDK: sample, score, train

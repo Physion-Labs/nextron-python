@@ -25,6 +25,7 @@ nexcloud = "nextron_cloud.cli:main"
 nextron-cloud = "nextron_cloud.cli:main"
 
 [project.urls]
+Changelog = "https://github.com/Physion-Labs/nextron-python/blob/main/CHANGELOG.md"
 Homepage = "https://nexcloud.physionlabs.ai"
 Issues = "https://github.com/Physion-Labs/nextron-python/issues"
 
@@ -32,7 +33,7 @@ Issues = "https://github.com/Physion-Labs/nextron-python/issues"
 dev = ["pytest>=8.0", "mypy>=1.13", "av>=17.1"]   # av writes the MP4 files of the video tests
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.33.0"]  # with build-constraints.txt (hashes)
 build-backend = "hatchling.build"
 
 [tool.hatch.version]

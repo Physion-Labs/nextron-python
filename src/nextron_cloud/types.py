@@ -50,6 +50,7 @@ class ModelMethod(_Model):
     # grpo (RFT), interactive (Serverless RL) and inference: US cents per million tokens by kind: prefill (prompt
     # tokens read), cached_prefill (prompt tokens read before), sample (generated), train; None: not billed by tokens
     token_prices: dict[str, int] | None = None
+    learning_rate: float | None = None  # full, lora, dpo: the learning rate a job trains with unless it sets one
     defaults: dict[str, float] | None = None  # optimizer and step settings a job trains with unless it sets them
     lora_save: str | None = None  # LoRA: "adapter" or "merged", what a job saves unless it sets lora_save
     max_tokens_per_gpu: int | None = None  # the largest params.tokens_per_gpu; None: the model's tuned step only
@@ -61,6 +62,15 @@ class ModelLayout(_Model):
     tokens_per_s_per_gpu: int | None
     available: bool  # a job would start now
     queued: int  # jobs waiting ahead
+
+
+class LongContext(_Model):
+    samples_over: int  # a job whose longest sample (after max_seq_len) is over this many tokens trains as below
+    methods: list[str]  # the methods it may use
+    layouts: list[str]  # the GPU setups it runs on
+    batch_size: bool  # whether params.batch_size is accepted
+    max_tokens_per_gpu: int | None = None  # the largest params.tokens_per_gpu; None: the tuned step only
+    validation_set: bool  # whether params.val_dataset_id is accepted
 
 
 class ModelInfo(_Model):
@@ -75,6 +85,7 @@ class ModelInfo(_Model):
     methods: dict[str, ModelMethod]  # "full", "lora", "dpo", "grpo", "interactive" (Serverless RL), "inference"
     batch_size: bool  # whether params.batch_size is accepted
     validation_set: bool  # whether params.val_dataset_id is accepted
+    long_context: LongContext | None = None  # what changes past a length; None: every length trains alike
     from_job: bool = False  # a job or RL run of it can start from a finished job's or RL run's model (params.from_job)
     resume: bool = False  # a full or LoRA job of it saves while it trains: one that fails can be resumed (jobs.resume)
     layouts: dict[str, ModelLayout]
@@ -184,6 +195,8 @@ class RLRun(_Model):
 class InferenceRun(RLRun):
     """A training job's model, or a base model, served for inference: `params` holds `max_hours`, `idle_timeout` and
     the job's `job_id` (none for a base model)."""
+
+    queue_chat: bool = False
 
 
 class Sample(_Model):
@@ -408,6 +421,26 @@ class Checkpoint(_Model):
     files: list[CheckpointFile]
 
 
+class CheckpointExport(_Model):
+    """A copy of a job's checkpoint to your Hugging Face repo or S3 bucket. The token or keys are not in it."""
+    id: str
+    job_id: str
+    state: str  # "queued", "copying", "done", "failed"
+    target: dict[str, Any]  # huggingface: repo, private; s3: bucket, prefix, region, endpoint_url
+    created: float
+    updated: float
+    bytes_total: int
+    bytes_done: int
+    files: list[dict[str, Any]] = []  # {name, bytes, sha256} of each file written so far
+    error: str | None = None  # why a failed one failed
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def done(self) -> bool:
+        """The copy is over: done or failed."""
+        return self.state in ("done", "failed")
+
+
 class TrainingParams(TypedDict, total=False):
     """The settings a job can change; the server fills in the rest."""
     train_type: Literal["full", "lora", "grpo", "dpo"]
@@ -475,3 +508,42 @@ class SupportTicket(_Model):
     created_at: float
     updated_at: float
     messages: list[SupportMessage] = []
+
+
+class ChatMessage(_Model):
+    role: str | None = None
+    content: str | None = None
+    reasoning_content: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
+
+
+class ChatChoice(_Model):
+    index: int
+    message: ChatMessage
+    finish_reason: str | None = None
+
+
+class ChatDelta(_Model):
+    index: int
+    delta: ChatMessage
+    finish_reason: str | None = None
+
+
+class ChatUsage(_Model):
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+
+
+class ChatCompletion(_Model):
+    id: str
+    model: str
+    choices: list[ChatChoice]
+    usage: ChatUsage | None = None
+
+
+class ChatCompletionChunk(_Model):
+    id: str
+    model: str
+    choices: list[ChatDelta]
+    usage: ChatUsage | None = None

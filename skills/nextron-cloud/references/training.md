@@ -9,6 +9,10 @@
 - `layouts[id]`: `gpus`, `tokens_per_s_per_gpu`, `available` (a job would start now), `queued` (jobs ahead).
 - `batch_size` / `validation_set`: whether `params.batch_size` / `params.val_dataset_id` are accepted. Large
   expert-parallel models set their own batch, and some take no validation set yet.
+- `long_context`: null, or what changes once a job's longest sample (after `max_seq_len`) is over `samples_over` tokens:
+  the methods and setups it may use, whether it takes `batch_size` and a validation set, and `max_tokens_per_gpu`
+  (null: the model's tuned step). Where the model's `validation_set` is true, setting `max_seq_len` to `samples_over`
+  keeps a validation set; longer samples are then cut.
 - `methods[m].defaults`: the optimizer and step settings a job trains with unless it sets them (`max_grad_norm`, 0 = no
   clipping; `adam_beta1`, `adam_beta2`, `adam_epsilon`; for LoRA `lora_rank`, `lora_alpha`, `lora_dropout`), for LoRA
   `lora_save` (what a job saves unless it sets it), and
@@ -77,7 +81,7 @@ All optional; the server fills the rest from a tested recipe for the model.
 | `train_type` | `"full"` | `"full"`, `"lora"`; `"grpo"` and `"dpo"` have their own settings ([rl.md](rl.md), [dpo.md](dpo.md)) |
 | `num_train_epochs` | 1 | 1-20. Give this or `max_steps` |
 | `max_steps` | | 1-100,000. With both, training stops at whichever comes first (`num_train_epochs` is 1 unless set) |
-| `learning_rate` | 1e-5 | up to 1e-3. Starting points: full 1e-5, LoRA 1e-4 |
+| `learning_rate` | 1e-5, LoRA 1e-4 | up to 1e-3. The defaults are the starting points to sweep from |
 | `lr_scheduler_type` | `"cosine"` | `"cosine"`, `"linear"`, `"constant"` |
 | `warmup_ratio` | 0.03 | 0-0.5 |
 | `weight_decay` | 0.1 | 0-1 |
@@ -93,6 +97,7 @@ All optional; the server fills the rest from a tested recipe for the model.
 | `gradient_accumulation_steps` | 1 | 1-64 micro-steps an optimizer step. Not with `batch_size` |
 | `lora_rank`, `lora_alpha`, `lora_dropout` | 32, 64, the model's | LoRA only: rank 1-512, alpha 1-2048, dropout 0-0.5 |
 | `lora_save` | the model's (`methods["lora"].lora_save`) | LoRA only: `adapter` (peft adapters alone) or `merged` (the full model); see Methods |
+| `train_attn`, `train_mlp` | true, true | LoRA only, as Tinker's flags: `false` puts no adapters on the attention (on the hybrid Qwen models, also their linear-attention layers) / the MLP layers (not both `false`). On `qwen3.5-4b`, `qwen3.5-9b`, `qwen3.5-9b-base`, `qwen3.8-27b` and `muse-glimmer-30b` |
 | `train_vision` | false | LoRA only, on models that train on images: `true` adds LoRA adapters to the vision encoder's linear layers (the base vision weights stay frozen) |
 | `train_unembed`, `train_norm` | false | LoRA only: `true` also trains the embedding / `lm_head` weights (`train_unembed`) or layer-norm weights (`train_norm`) as full parameters alongside the LoRA adapters; saved in `adapter_model.safetensors` under `modules_to_save` |
 | `train_experts` | false | LoRA only, on MoE models: `true` adds packed per-expert LoRA adapters to the routed expert linear layers |

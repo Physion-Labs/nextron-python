@@ -19,3 +19,11 @@ nextron-cloud` in a uv project; `uv sync` in a clone of this repository), then r
 - A change to the API surface updates `skills/nextron-cloud/references/api.md` in the same commit.
 - This repository is published. Write every commit, comment and doc for outside readers: no internal hosts, clusters,
   people or incidents.
+
+## Release notes
+
+- When `changelog.d/` is present, follow the fragment workflow in `changelog.d/README.md`.
+  Every PR needs a note or a reason for an internal exemption. Only release PRs edit `CHANGELOG.md`.
+- For every release, including patches, check the diff since the previous tag against the generated notes.
+  Lead with user impact. Include examples or guide links and explain changes to defaults, compatibility,
+  billing and availability. Verify all claims and links. Keep previously published notes intact.

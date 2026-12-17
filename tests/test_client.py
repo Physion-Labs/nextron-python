@@ -347,6 +347,20 @@ def test_a_checkpoint_file_name_cannot_leave_the_destination(make_client, tmp_pa
     assert not (tmp_path / ".bashrc").exists()
 
 
+def test_models_carry_default_learning_rates_and_the_long_context_limits(make_client):
+    long = {"samples_over": 65536, "methods": ["full"], "layouts": ["1x8-h100"], "batch_size": False, "max_tokens_per_gpu": None,
+            "validation_set": False}
+    model = {"id": "m", "name": "M", "maker": "x", "params": "30B", "active_params": "3B", "architecture": "x", "input": ["text"],
+             "methods": {"full": {"max_seq_len": 131072, "layouts": [], "learning_rate": 1e-5},
+                         "lora": {"max_seq_len": 65536, "layouts": [], "learning_rate": 1e-4}},
+             "batch_size": True, "validation_set": True, "long_context": long, "layouts": {}}
+    client = make_client(lambda request: httpx.Response(200, json=[model, {**model, "id": "n", "long_context": None}]))
+    m, n = client.models()
+    assert (m.methods["lora"].learning_rate, m.methods["full"].learning_rate) == (1e-4, 1e-5)
+    assert m.long_context is not None and (m.long_context.samples_over, m.long_context.validation_set) == (65536, False)
+    assert n.long_context is None
+
+
 def test_cli_sample_table_counts_samples_over_the_models_longest(make_client, monkeypatch, capsys):
     from nextron_cloud import cli
     stats = {"total": 900, "max": 70000, "over": {"32768": 5, "65536": 2}}

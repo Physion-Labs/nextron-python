@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import re
@@ -250,6 +251,55 @@ def _inference_wait(client: NexTron, args: argparse.Namespace) -> Any:
     return client.inference.wait(args.run_id, timeout=args.timeout, on_poll=progress)
 
 
+def _secret(env: str, prompt: str) -> str:
+    """A credential from the environment, else typed at a hidden prompt: never a flag, which shell history keeps."""
+    value = os.environ.get(env)
+    if value:
+        return value
+    if not sys.stdin.isatty():
+        raise SystemExit(f"set {env}, or run in a terminal to be asked for it")
+    value = getpass.getpass(f"{prompt} (not shown): ").strip()
+    if not value:
+        raise SystemExit(f"no {prompt.lower()} given")
+    return value
+
+
+def _export_checkpoint(client: NexTron, args: argparse.Namespace) -> Any:
+    if args.huggingface and (args.prefix or args.region or args.endpoint_url):
+        raise SystemExit("--prefix, --region and --endpoint-url go with --s3")
+    if args.s3 and args.public:
+        raise SystemExit("--public goes with --huggingface")
+    if args.huggingface:
+        token = _secret("HF_TOKEN", "Hugging Face write token")
+        export = client.jobs.export_checkpoint_huggingface(args.job_id, args.huggingface, token=token, private=not args.public)
+    else:
+        if os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SESSION_TOKEN"):
+            raise SystemExit("AWS_SESSION_TOKEN is set: these are temporary keys, and an export takes an access key pair "
+                             "only. Unset AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN to be asked for one")
+        key_id = _secret("AWS_ACCESS_KEY_ID", "Access key ID")
+        secret_key = _secret("AWS_SECRET_ACCESS_KEY", "Secret access key")
+        export = client.jobs.export_checkpoint_s3(args.job_id, args.s3, access_key_id=key_id, secret_access_key=secret_key,
+                                                  prefix=args.prefix, region=args.region, endpoint_url=args.endpoint_url)
+    return _export_waited(client, args.job_id, export.id) if args.wait else export
+
+
+def _export_waited(client: NexTron, job_id: str, export_id: str) -> Any:
+    """Progress goes to stderr about once a minute; the finished export to stdout, exit code 1 if it failed."""
+    started, shown = time.monotonic(), [0.0]
+
+    def progress(export: Any) -> None:
+        elapsed = time.monotonic() - started
+        if elapsed - shown[0] >= 60:
+            shown[0] = elapsed
+            done = f" {100 * export.bytes_done // export.bytes_total}%" if export.bytes_total else ""
+            print(_safe(f"{export.state}{done}, {elapsed:.0f} s"), file=sys.stderr, flush=True)
+    export = client.jobs.wait_checkpoint_export(job_id, export_id, on_poll=progress)
+    if export.state == "failed":
+        _print(export)
+        sys.exit(1)
+    return export
+
+
 def _guide_dir() -> Path:
     """The guide inside the installed package, or in the repository for a development install."""
     packaged = Path(__file__).parent / "guide"
@@ -401,6 +451,25 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("job_id")
     cmd.add_argument("dest")
     cmd.set_defaults(run=lambda c, a: {"path": str(c.jobs.export(a.job_id, a.dest))})
+    cmd = jobs.add_parser("export-checkpoint", help="copy the checkpoint to your Hugging Face repo or S3 bucket; the token "
+                          "comes from HF_TOKEN, the keys from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, else a hidden prompt")
+    cmd.add_argument("job_id")
+    target = cmd.add_mutually_exclusive_group(required=True)
+    target.add_argument("--huggingface", metavar="OWNER/NAME", help="the repo; made if it does not exist")
+    target.add_argument("--s3", metavar="BUCKET")
+    cmd.add_argument("--public", action="store_true", help="with --huggingface: a repo it makes is public (default private)")
+    cmd.add_argument("--prefix", default="", help="with --s3: the key prefix the files go under")
+    cmd.add_argument("--region", help="with --s3: the bucket's region (default us-east-1)")
+    cmd.add_argument("--endpoint-url", help="with --s3: an S3-compatible store's https endpoint")
+    cmd.add_argument("--wait", action="store_true", help="return once the copy is done or failed: progress on stderr")
+    cmd.set_defaults(run=_export_checkpoint)
+    cmd = jobs.add_parser("checkpoint-exports", help="the copies of the checkpoint to Hugging Face or S3, with their state")
+    cmd.add_argument("job_id")
+    cmd.set_defaults(run=lambda c, a: c.jobs.checkpoint_exports(a.job_id))
+    cmd = jobs.add_parser("wait-checkpoint-export", help="until the copy is done or failed: progress on stderr, then the export")
+    cmd.add_argument("job_id")
+    cmd.add_argument("export_id")
+    cmd.set_defaults(run=lambda c, a: _export_waited(c, a.job_id, a.export_id))
 
     rl = groups.add_parser("rl", help="Serverless RL: your own loop samples and trains on NexCloud's GPUs").add_subparsers(dest="cmd", required=True)
     cmd = rl.add_parser("start", help="price for --max-hours, then start with --yes")

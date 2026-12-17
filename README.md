@@ -1,5 +1,7 @@
 # nextron-cloud
 
+[Changelog](https://github.com/Physion-Labs/nextron-python/blob/main/CHANGELOG.md)
+
 [![ci](https://github.com/Physion-Labs/nextron-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Physion-Labs/nextron-python/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/nextron-cloud)](https://pypi.org/project/nextron-cloud/)
 [![Python](https://img.shields.io/pypi/pyversions/nextron-cloud)](https://pypi.org/project/nextron-cloud/)
@@ -14,14 +16,37 @@ serves what it trained:
 - **Serverless RL**: a loaded model your own RL loop samples from and trains, step by step:
   `client.rl.connect(id)` with `sample` and `train`, or the `tinker` SDK and tinker-cookbook unchanged; see
   [serverless-rl.md](skills/nextron-cloud/references/serverless-rl.md).
-- **Inference**: a finished job's model served on the GPUs that trained it, before you download it, called with this
-  SDK or any OpenAI client; see [inference.md](skills/nextron-cloud/references/inference.md).
+- **Serverless inference** starts a base model or trained checkpoint on the first chat request.
+  You can also manage runs explicitly and connect an OpenAI client. See the
+  [inference guide](skills/nextron-cloud/references/inference.md).
 
 ```bash
 uv venv && uv pip install nextron-cloud                        # or, in a uv project: uv add nextron-cloud
 read -rs NEXCLOUD_API_KEY && export NEXCLOUD_API_KEY           # paste the key from the API keys page
 uv run nexcloud models                                         # (alias: nextron-cloud) what can be trained now, at what price
 ```
+
+### Serverless inference
+
+Send a chat request directly. The SDK starts the model on demand and reuses it for later calls on the same client.
+The first reply includes queue and startup time. Each run reserves balance and bills for tokens. By default it
+stops after two idle minutes or one hour total. Leaving the context requests a stop immediately.
+
+```python
+from nexcloud import NexCloud
+
+with NexCloud() as client:
+    reply = client.chat.completions.create(
+        model="qwen3.8-27b",
+        messages=[{"role": "user", "content": "Why is the sky blue?"}],
+        max_tokens=256,
+    )
+    print(reply.choices[0].message.content)
+```
+
+For streaming or a fine-tuned model, see [inference.md](skills/nextron-cloud/references/inference.md).
+
+### Managed training
 
 Commands below are written as `nextron-cloud ...`; run them with `uv run` (or activate `.venv`).
 
